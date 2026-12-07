@@ -68,7 +68,7 @@ Array Functions
     above array size appends the array or prepends the array if index is negative, with 'null' elements.
     Throws an error when the result array has more than 10000 elements. The error code is
     ``SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION`` when the size is also above Spark's limit of
-    2147483632 elements. ::
+    2147483632 (INT_MAX - 15) elements. ::
 
         SELECT array_insert(NULL, 1, 0, false); -- NULL
         SELECT array_insert(NULL, 1, 0, true); -- NULL
@@ -226,7 +226,7 @@ Array Functions
 
     Concatenates the arrays ``array1``, ``array2``, ..., ``arrayN``. All parameters have the same type.
     This function provides the same functionality as the SQL-standard concatenation operator (``||``).
-    Fails if the result array size exceeds INT_MAX - 15, with the error code
+    Fails if the result array has more than 2147483632 (INT_MAX - 15) elements, with the error code
     ``SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION``. ::
 
         SELECT concat(array(1, 2, 3), array(4, 5), array(6)); -- [1, 2, 3, 4, 5, 6]
@@ -255,7 +255,7 @@ Array Functions
 
     Transforms an array of arrays into a single array.
     Returns NULL if the input is NULL or any of the nested arrays is NULL.
-    Fails if the result array size exceeds INT_MAX - 15, with the error code
+    Fails if the result array has more than 2147483632 (INT_MAX - 15) elements, with the error code
     ``SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION``. ::
 
         SELECT flatten(array(array(1, 2), array(3, 4))); -- [1, 2, 3, 4]
