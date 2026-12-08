@@ -400,7 +400,8 @@ Mathematical Functions
 
     Null operands return null. With ``spark.ansi_enabled=false``, zero divisors
     return null; with ``spark.ansi_enabled=true``, they raise a division-by-zero
-    error with the error code ``SPARK:REMAINDER_BY_ZERO``. ::
+    error with the error code ``SPARK:REMAINDER_BY_ZERO``. The error code
+    matches Spark 4.1 and later; Spark 3.5 and 4.0 raise ``DIVIDE_BY_ZERO``. ::
 
         SELECT pmod(-7, 3); -- 2
         SELECT pmod(-7, -3); -- -1
@@ -467,7 +468,8 @@ Mathematical Functions
     Supported types are: TINYINT, SMALLINT, INTEGER, BIGINT, REAL and DOUBLE.
     When ``m`` is zero, returns NULL following the behavior when Spark ANSI mode
     is disabled, and throws an exception when Spark ANSI mode is enabled. The
-    exception has the error code ``SPARK:REMAINDER_BY_ZERO``.
+    exception has the error code ``SPARK:REMAINDER_BY_ZERO``. The error code
+    matches Spark 4.1 and later; Spark 3.5 and 4.0 raise ``DIVIDE_BY_ZERO``.
 
 .. spark:function:: rint(x) -> double
 
@@ -592,7 +594,9 @@ Mathematical Functions
     code ``SPARK:ARITHMETIC_OVERFLOW`` when Spark ANSI mode is enabled. For
     interval inputs (``interval day to second`` and ``interval year to month``),
     overflow always throws an exception with the error code
-    ``SPARK:INTERVAL_ARITHMETIC_OVERFLOW.WITHOUT_SUGGESTION``.
+    ``SPARK:INTERVAL_ARITHMETIC_OVERFLOW.WITHOUT_SUGGESTION``. The error code
+    matches Spark 4.0 and later; Spark 3.5 raises ``INTERVAL_ARITHMETIC_OVERFLOW``
+    without a sub-condition.
 
 .. spark:function:: unhex(x) -> varbinary
 
