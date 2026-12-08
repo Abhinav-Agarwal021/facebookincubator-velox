@@ -310,28 +310,49 @@ TEST_F(ArrayInsertTest, sparkSizeLimit) {
   const auto* veloxCode = error_code::kInvalidArgument.c_str();
 
   // Positive pos.
-  assertSize("array_insert(c0, 2147483632, 0, false)", 2147483632, veloxCode);
-  assertSize("array_insert(c0, 2147483633, 0, false)", 2147483633, sparkCode);
+  assertSize(
+      "array_insert(c0, 2147483632, 0, false)", 2'147'483'632, veloxCode);
+  assertSize(
+      "array_insert(c0, 2147483633, 0, false)", 2'147'483'633, sparkCode);
 
   // Negative pos.
   assertSize(
       "array_insert(c0, cast(-2147483632 as integer), 0, false)",
-      2147483632,
+      2'147'483'632,
       veloxCode);
   assertSize(
       "array_insert(c0, cast(-2147483633 as integer), 0, false)",
-      2147483633,
+      2'147'483'633,
       sparkCode);
 
   // Negative pos with legacyNegativeIndex, which adds 1 to the size.
   assertSize(
       "array_insert(c0, cast(-2147483631 as integer), 0, true)",
-      2147483632,
+      2'147'483'632,
       veloxCode);
   assertSize(
       "array_insert(c0, cast(-2147483632 as integer), 0, true)",
-      2147483633,
+      2'147'483'633,
       sparkCode);
+
+  // Insert inside the array, where the size is n + 1. A constant elements
+  // vector keeps these large arrays cheap.
+  for (const auto& [arraySize, errorCode] :
+       {std::pair{2'147'483'631, veloxCode},
+        std::pair{2'147'483'632, sparkCode}}) {
+    const auto largeArray =
+        makeArrayVector({0}, makeConstant<int64_t>(1, arraySize));
+    for (const auto* expression :
+         {"array_insert(c0, 1, 0, false)", "array_insert(c0, -1, 0, false)"}) {
+      SCOPED_TRACE(fmt::format("{} with {} elements", expression, arraySize));
+      VELOX_ASSERT_USER_THROW_CODE(
+          evaluateExpression(expression, {largeArray}),
+          errorCode,
+          fmt::format(
+              "({} vs. 10000) The size of result array must be less than or equal to 10000.",
+              int64_t{arraySize} + 1));
+    }
+  }
 }
 
 TEST_F(ArrayInsertTest, zeroPos) {

@@ -29,10 +29,21 @@
 /// withSuggestionIntervalArithmeticOverflowError and
 /// withoutSuggestionIntervalArithmeticOverflowError. Use the sub-condition that
 /// the matching Spark function raises.
+///
+/// Each constant is named "k" followed by the condition and then the
+/// sub-condition, if any, in CamelCase. For example,
+/// kCollectionSizeLimitExceededFunction is
+/// "SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION".
 namespace facebook::velox::functions::sparksql::spark_error_code {
 
 inline constexpr std::string_view kArithmeticOverflow =
     "SPARK:ARITHMETIC_OVERFLOW";
+/// FUNCTION is a sub-condition of COLLECTION_SIZE_LIMIT_EXCEEDED. Spark raises
+/// it from QueryExecutionErrors.arrayFunctionWithElementsExceedLimitError when
+/// a function, e.g. concat, flatten or array_insert, would create an array
+/// with more than ByteArrayMethods.MAX_ROUNDED_ARRAY_LENGTH (2147483632)
+/// elements. The other sub-conditions, PARAMETER and INITIALIZE, are for an
+/// invalid parameter value and for an array that cannot be initialized.
 inline constexpr std::string_view kCollectionSizeLimitExceededFunction =
     "SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION";
 inline constexpr std::string_view kDivideByZero = "SPARK:DIVIDE_BY_ZERO";
