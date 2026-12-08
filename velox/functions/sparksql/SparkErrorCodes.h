@@ -21,6 +21,14 @@
 /// common/utils/src/main/resources/error/error-conditions.json. Each code is
 /// "SPARK:<condition>". The "SPARK:" prefix tells them apart from the error
 /// codes of other engines. See SparkErrors.h for how to use and add them.
+///
+/// A condition with sub-conditions is written as
+/// "SPARK:<condition>.<sub-condition>", which is the full name Spark reports.
+/// Spark has no general rule for picking a sub-condition: the Spark function
+/// that builds the error picks it. For example, QueryExecutionErrors has
+/// withSuggestionIntervalArithmeticOverflowError and
+/// withoutSuggestionIntervalArithmeticOverflowError. Use the sub-condition that
+/// the matching Spark function raises.
 namespace facebook::velox::functions::sparksql::spark_error_code {
 
 inline constexpr std::string_view kArithmeticOverflow =

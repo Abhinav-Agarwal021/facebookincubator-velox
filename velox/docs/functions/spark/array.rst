@@ -37,9 +37,13 @@ Array Functions
 
 .. spark:function:: array_contains(array(E), value) -> boolean
 
-    Returns true if the array contains the value. ::
+    Returns true if the array contains the value. Returns NULL if the array or the value is NULL,
+    or if no element matches and the array has a NULL element. Returns false otherwise.
+    NULL values nested in elements of complex types are compared as values, i.e. NULL equals NULL. ::
 
         SELECT array_contains(array(1, 2, 3), 2); -- true
+        SELECT array_contains(array(1, NULL, 3), 2); -- NULL
+        SELECT array_contains(array(array(1, NULL)), array(1, NULL)); -- true
 
 .. spark:function:: array_distinct(array(E)) -> array(E)
 
@@ -66,6 +70,7 @@ Array Functions
     code ``SPARK:INVALID_INDEX_OF_ZERO``. The maximum negative index is -1. When ``legacyNegativeIndex``
     is true, -1 points to the last but one position. Otherwise, -1 points to the last position. Index
     above array size appends the array or prepends the array if index is negative, with 'null' elements.
+    ``legacyNegativeIndex`` must be constant.
     Throws an error when the result array has more than 10000 elements. The error code is
     ``SPARK:COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION`` when the size is also above Spark's limit of
     2147483632 (INT_MAX - 15) elements. ::
@@ -151,13 +156,15 @@ Array Functions
 
     Remove all elements that equal ``element`` from array ``x``. Returns NULL as result if ``element`` is NULL.
     If array ``x`` is empty array, returns empty array. If all elements in array ``x`` are NULL but ``element`` is not NULL,
-    returns array ``x``. ::
+    returns array ``x``.
+    NULL values nested in elements of complex types are compared as values, i.e. NULL equals NULL. ::
 
         SELECT array_remove(array(1, 2, 3), 3); -- [1, 2]
         SELECT array_remove(array(2, 1, NULL), 1); -- [2, NULL]
         SELECT array_remove(array(1, 2, NULL), NULL); -- NULL
         SELECT array_remove(array(), 1); -- []
         SELECT array_remove(array(NULL, NULL), -1); -- [NULL, NULL]
+        SELECT array_remove(array(array(1, NULL), array(1, 2)), array(1, NULL)); -- [[1, 2]]
 
 .. spark:function:: array_repeat(element, count) -> array(E)
 
@@ -302,7 +309,7 @@ Array Functions
 
     Returns true if value matches at least one of the elements of the array.
     Supports BOOLEAN, REAL, DOUBLE, BIGINT, VARCHAR, TIMESTAMP, TIMESTAMP_UTC, DATE,
-    DECIMAL input types.
+    DECIMAL input types. The array must be constant.
 
 .. spark:function:: sequence(start, stop) -> array(T)
                     sequence(start, stop, step) -> array(T)
