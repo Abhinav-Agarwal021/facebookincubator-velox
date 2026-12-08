@@ -260,7 +260,9 @@ These functions support TIMESTAMP and DATE input types.
     ``SPARK:INVALID_FRACTION_OF_SECOND`` when ``second`` is 60 with a non-zero
     fraction, ``SPARK:INVALID_TIMEZONE`` for an unknown ``timezone``, and
     ``SPARK:DATETIME_FIELD_OUT_OF_BOUNDS.WITHOUT_SUGGESTION`` for other invalid
-    fields. ::
+    fields. A valid date whose ``year`` is outside Velox's year range
+    [-292275055, 292278994] throws an error without a Spark error code, since
+    Spark raises an overflow error without an error condition for it. ::
 
         SELECT make_timestamp(2014, 12, 28, 6, 30, 45.887); -- 2014-12-28 06:30:45.887
         SELECT make_timestamp(2014, 12, 28, 6, 30, 45.887, 'CET'); -- 2014-12-28 05:30:45.887

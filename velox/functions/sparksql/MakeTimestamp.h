@@ -62,17 +62,30 @@ inline std::optional<Timestamp> buildTimestampFromFields(
     return std::nullopt;
   }
 
-  Expected<int64_t> daysSinceEpoch =
-      util::daysSinceEpochFromDate(year, month, day);
-  if (daysSinceEpoch.hasError()) {
-    VELOX_DCHECK(daysSinceEpoch.error().isUserError());
-    if (ansiEnabled) {
-      SPARK_USER_FAIL(
-          kDatetimeFieldOutOfBoundsWithoutSuggestion,
-          "{}",
-          daysSinceEpoch.error().message());
+  // Spark checks the fields with java.time, which accepts years in
+  // [-999999999, 999999999], and then converts the result to microseconds. A
+  // valid date whose year is in that range but outside Velox's range overflows
+  // the conversion, and Spark raises an ArithmeticException without an error
+  // condition. That case is checked after the time fields, as in Spark.
+  const bool yearInVeloxRange =
+      year >= util::kMinYear && year <= util::kMaxYear;
+  const bool validDateBeyondVeloxRange = !yearInVeloxRange &&
+      year >= -999'999'999 && year <= 999'999'999 && month >= 1 &&
+      month <= 12 && day >= 1 && day <= util::getMaxDayOfMonth(year, month);
+  int64_t daysSinceEpoch = 0;
+  if (!validDateBeyondVeloxRange) {
+    Expected<int64_t> days = util::daysSinceEpochFromDate(year, month, day);
+    if (days.hasError()) {
+      VELOX_DCHECK(days.error().isUserError());
+      if (ansiEnabled) {
+        SPARK_USER_FAIL(
+            kDatetimeFieldOutOfBoundsWithoutSuggestion,
+            "{}",
+            days.error().message());
+      }
+      return std::nullopt;
     }
-    return std::nullopt;
+    daysSinceEpoch = days.value();
   }
   if (hour < 0 || hour >= 24) {
     if (ansiEnabled) {
@@ -99,11 +112,17 @@ inline std::optional<Timestamp> buildTimestampFromFields(
     }
     return std::nullopt;
   }
+  if (validDateBeyondVeloxRange) {
+    if (ansiEnabled) {
+      VELOX_USER_FAIL("Date out of range: {}-{}-{}", year, month, day);
+    }
+    return std::nullopt;
+  }
 
   // micros <= 60,000,000, which fits in int32_t.
   const auto localMicros =
       util::fromTime(hour, minute, 0, static_cast<int32_t>(micros));
-  return util::fromDatetime(daysSinceEpoch.value(), localMicros);
+  return util::fromDatetime(daysSinceEpoch, localMicros);
 }
 
 } // namespace detail

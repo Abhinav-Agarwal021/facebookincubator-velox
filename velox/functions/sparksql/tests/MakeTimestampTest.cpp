@@ -322,13 +322,29 @@ TEST_F(MakeTimestampTest, ansiErrors) {
   VELOX_ASSERT_USER_THROW_CODE(
       eval(2021, 7, 32, 6, 30, 0), kOutOfBounds, "Date out of range");
   VELOX_ASSERT_USER_THROW_CODE(
+      eval(1'000'000'000, 7, 11, 6, 30, 0), kOutOfBounds, "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(-1'000'000'000, 7, 11, 6, 30, 0), kOutOfBounds, "Date out of range");
+
+  // A valid date with a year outside Velox's range has no Spark error
+  // condition: Spark overflows when converting it to microseconds. Other
+  // invalid fields are still reported first.
+  VELOX_ASSERT_USER_THROW_CODE(
       eval(facebook::velox::util::kMinYear - 1, 7, 11, 6, 30, 0),
-      kOutOfBounds,
+      error_code::kInvalidArgument.c_str(),
       "Date out of range");
   VELOX_ASSERT_USER_THROW_CODE(
       eval(facebook::velox::util::kMaxYear + 1, 7, 11, 6, 30, 0),
+      error_code::kInvalidArgument.c_str(),
+      "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(facebook::velox::util::kMaxYear + 1, 13, 11, 6, 30, 0),
       kOutOfBounds,
       "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(facebook::velox::util::kMaxYear + 1, 7, 11, 24, 30, 0),
+      kOutOfBounds,
+      "Invalid value for hour, must be in [0, 24): 24");
 
   // With more than one invalid argument, 60 seconds with a fraction is checked
   // first (INVALID_FRACTION_OF_SECOND), then the date, hour, minute and
