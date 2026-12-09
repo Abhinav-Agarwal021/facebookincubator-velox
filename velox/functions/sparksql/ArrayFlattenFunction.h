@@ -16,6 +16,7 @@
 #pragma once
 
 #include "velox/functions/Udf.h"
+#include "velox/functions/sparksql/ArrayUtils.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
 namespace facebook::velox::functions::sparksql {
@@ -25,9 +26,6 @@ namespace facebook::velox::functions::sparksql {
 template <typename T>
 struct ArrayFlattenFunction {
   VELOX_DEFINE_FUNCTION_TYPES(T)
-
-  // INT_MAX - 15, keep the same limit with spark.
-  static constexpr int32_t kMaxNumberOfElements = 2147483632;
 
   FOLLY_ALWAYS_INLINE bool call(
       out_type<Array<Generic<T1>>>& out,
@@ -42,13 +40,13 @@ struct ArrayFlattenFunction {
       }
     }
 
-    if (elementCount > kMaxNumberOfElements) {
+    if (elementCount > kMaxRoundedArrayLength) {
       SPARK_USER_FAIL(
           kCollectionSizeLimitExceededFunction,
           "({} vs. {}) array flatten result exceeds the max array size limit {}",
           elementCount,
-          kMaxNumberOfElements,
-          kMaxNumberOfElements);
+          kMaxRoundedArrayLength,
+          kMaxRoundedArrayLength);
     }
 
     out.reserve(elementCount);

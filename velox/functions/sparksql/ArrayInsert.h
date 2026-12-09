@@ -16,6 +16,7 @@
 #pragma once
 
 #include "velox/functions/Udf.h"
+#include "velox/functions/sparksql/ArrayUtils.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
 namespace facebook::velox::functions::sparksql {
@@ -122,13 +123,10 @@ struct ArrayInsert {
   }
 
  private:
-  // Spark's array size limit, ByteArrayMethods.MAX_ROUNDED_ARRAY_LENGTH.
-  static constexpr int64_t kSparkMaxArrayLength = 2'147'483'632;
-
   // Spark reports COLLECTION_SIZE_LIMIT_EXCEEDED.FUNCTION only above its own
   // limit, so a length between the two limits fails without that code.
   static void checkResultLength(int64_t newArrayLength) {
-    if (newArrayLength > kSparkMaxArrayLength) {
+    if (newArrayLength > kMaxRoundedArrayLength) {
       SPARK_USER_FAIL(
           kCollectionSizeLimitExceededFunction,
           "({} vs. {}) The size of result array must be less than or equal to {}.",

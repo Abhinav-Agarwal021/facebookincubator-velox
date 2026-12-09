@@ -62,22 +62,11 @@ TEST_F(ArrayFlattenTest, nullArray) {
 }
 
 TEST_F(ArrayFlattenTest, sizeLimit) {
-  // Eight inner arrays that each point to the same 2^28 constant elements,
-  // so the result size of 2^31 is above Spark's limit without allocating it.
+  // Eight inner arrays that are the same array of 2^28 constant elements, so
+  // the result size of 2^31 is above Spark's limit without allocating it.
   constexpr vector_size_t kInnerSize = 1 << 28;
-  constexpr vector_size_t kNumInner = 8;
-  auto offsets = allocateOffsets(kNumInner, pool());
-  auto sizes = allocateSizes(kNumInner, pool());
-  auto* rawSizes = sizes->asMutable<vector_size_t>();
-  std::fill(rawSizes, rawSizes + kNumInner, kInnerSize);
-  const auto inner = std::make_shared<ArrayVector>(
-      pool(),
-      ARRAY(BIGINT()),
-      nullptr,
-      kNumInner,
-      offsets,
-      sizes,
-      makeConstant<int64_t>(1, kInnerSize));
+  const auto inner = BaseVector::wrapInConstant(
+      8, 0, makeArrayVector({0}, makeConstant<int64_t>(1, kInnerSize)));
   const auto arrayOfArrays = makeArrayVector({0}, inner);
 
   VELOX_ASSERT_USER_THROW_CODE(

@@ -16,6 +16,7 @@
 #pragma once
 
 #include "velox/functions/Macros.h"
+#include "velox/functions/sparksql/ArrayUtils.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
 namespace facebook::velox::functions::sparksql {
@@ -28,8 +29,6 @@ template <typename TExec, typename T>
 struct ArrayConcatFunction {
   VELOX_DEFINE_FUNCTION_TYPES(TExec)
 
-  static constexpr int32_t kMaxElements = INT32_MAX - 15;
-
   void call(
       out_type<Array<T>>& out,
       const arg_type<Variadic<Array<T>>>& arrays) {
@@ -37,14 +36,14 @@ struct ArrayConcatFunction {
     for (const auto& array : arrays) {
       elementCount += array.value().size();
     }
-    if (elementCount > kMaxElements) {
+    if (elementCount > kMaxRoundedArrayLength) {
       SPARK_USER_FAIL(
           kCollectionSizeLimitExceededFunction,
           "({} vs. {}) Unsuccessful try to concat arrays with {} elements due to exceeding the array size limit {}.",
           elementCount,
-          kMaxElements,
+          kMaxRoundedArrayLength,
           elementCount,
-          kMaxElements);
+          kMaxRoundedArrayLength);
     }
     out.reserve(elementCount);
     for (const auto& array : arrays) {
