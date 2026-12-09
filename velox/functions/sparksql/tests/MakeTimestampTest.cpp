@@ -338,6 +338,21 @@ TEST_F(MakeTimestampTest, ansiErrors) {
       error_code::kInvalidArgument.c_str(),
       "Date out of range");
   VELOX_ASSERT_USER_THROW_CODE(
+      eval(999'999'999, 12, 31, 6, 30, 0),
+      error_code::kInvalidArgument.c_str(),
+      "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(-999'999'999, 1, 1, 6, 30, 0),
+      error_code::kInvalidArgument.c_str(),
+      "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(facebook::velox::util::kMinYear - 1, 7, 32, 6, 30, 0),
+      kOutOfBounds,
+      "Date out of range");
+  // 999,999,999 is not a leap year.
+  VELOX_ASSERT_USER_THROW_CODE(
+      eval(999'999'999, 2, 29, 6, 30, 0), kOutOfBounds, "Date out of range");
+  VELOX_ASSERT_USER_THROW_CODE(
       eval(facebook::velox::util::kMaxYear + 1, 13, 11, 6, 30, 0),
       kOutOfBounds,
       "Date out of range");
