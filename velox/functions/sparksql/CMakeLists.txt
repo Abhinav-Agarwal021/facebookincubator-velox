@@ -79,8 +79,8 @@ velox_add_library(
   ArrayInsert.h
   ArrayMinMaxFunction.h
   ArrayPrepend.h
+  ArraySizeLimit.h
   ArraySort.h
-  ArrayUtils.h
   ArraysOverlap.h
   AssertNotNull.h
   Base64Function.h

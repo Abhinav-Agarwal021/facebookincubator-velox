@@ -16,7 +16,7 @@
 #pragma once
 
 #include "velox/functions/Udf.h"
-#include "velox/functions/sparksql/ArrayUtils.h"
+#include "velox/functions/sparksql/ArraySizeLimit.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
 namespace facebook::velox::functions::sparksql {
