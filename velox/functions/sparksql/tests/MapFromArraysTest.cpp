@@ -21,6 +21,7 @@
 #include <gmock/gmock.h>
 
 #include "velox/common/base/tests/GTestUtils.h"
+#include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/tests/SparkFunctionBaseTest.h"
 
 namespace facebook::velox::functions::sparksql::test {
@@ -246,7 +247,10 @@ TEST_F(MapFromArraysTest, nullAndRepeatedKeysFailInKeyOrder) {
        encodings(makeArrayVectorFromJson<int64_t>({"[1, null, 1]"}))) {
     for (const bool throwOnDuplicate : {true, false}) {
       setThrowExceptionOnDuplicateMapKeys(throwOnDuplicate);
-      testMapFromArraysFails(keys, values, "Cannot use null as map key!");
+      VELOX_ASSERT_USER_THROW_CODE(
+          evaluate("map_from_arrays(c0, c1)", makeRowVector({keys, values})),
+          spark_error_code::kNullMapKey,
+          "Cannot use null as map key!");
     }
   }
 }
