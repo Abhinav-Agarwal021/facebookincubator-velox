@@ -1514,12 +1514,90 @@ TEST_F(DateTimeFunctionsTest, millisToTimestamp) {
       parseTimestamp("1969-12-31 23:59:27.232"));
   EXPECT_EQ(millisToTimestamp(kMax), parseTimestamp("1970-01-25 20:31:23.647"));
   EXPECT_EQ(millisToTimestamp(kMin), parseTimestamp("1969-12-07 03:28:36.352"));
-  EXPECT_EQ(
+  VELOX_ASSERT_USER_THROW_CODE(
       millisToTimestamp(kMaxBigint),
-      parseTimestamp("292278994-08-17 07:12:55.807"));
-  EXPECT_EQ(
+      error_code::kArithmeticError,
+      "long overflow");
+  VELOX_ASSERT_USER_THROW_CODE(
       millisToTimestamp(kMinBigint),
-      parseTimestamp("-292275055-05-16 16:47:04.192"));
+      error_code::kArithmeticError,
+      "long overflow");
+}
+
+// Spark multiplies integral seconds and milliseconds with Math.multiplyExact,
+// so a result outside the BIGINT microsecond range throws "long overflow"
+// regardless of ANSI mode.
+TEST_F(DateTimeFunctionsTest, integralToTimestampOverflow) {
+  const auto millisToTimestamp = [&](int64_t millis) {
+    return evaluateOnce<Timestamp, int64_t>("timestamp_millis(c0)", millis);
+  };
+
+  // Largest and smallest seconds whose microseconds fit in BIGINT.
+  EXPECT_EQ(
+      secondsToTimestamp<int64_t>(9'223'372'036'854),
+      parseTimestamp("294247-01-10 04:00:54"));
+  EXPECT_EQ(
+      secondsToTimestamp<int64_t>(-9'223'372'036'854),
+      parseTimestamp("-290308-12-21 19:59:06"));
+  for (const int64_t seconds :
+       {int64_t{9'223'372'036'855},
+        int64_t{-9'223'372'036'855},
+        int64_t{1} << 62,
+        kMaxBigint,
+        kMinBigint}) {
+    SCOPED_TRACE(seconds);
+    VELOX_ASSERT_USER_THROW_CODE(
+        secondsToTimestamp<int64_t>(seconds),
+        error_code::kArithmeticError,
+        "long overflow");
+  }
+
+  // Largest and smallest milliseconds whose microseconds fit in BIGINT.
+  EXPECT_EQ(
+      millisToTimestamp(9'223'372'036'854'775),
+      parseTimestamp("294247-01-10 04:00:54.775"));
+  EXPECT_EQ(
+      millisToTimestamp(-9'223'372'036'854'775),
+      parseTimestamp("-290308-12-21 19:59:05.225"));
+  for (const int64_t millis :
+       {int64_t{9'223'372'036'854'776},
+        int64_t{-9'223'372'036'854'776},
+        int64_t{1} << 62}) {
+    SCOPED_TRACE(millis);
+    VELOX_ASSERT_USER_THROW_CODE(
+        millisToTimestamp(millis),
+        error_code::kArithmeticError,
+        "long overflow");
+  }
+
+  // NULL input returns NULL.
+  EXPECT_EQ(
+      evaluateOnce<Timestamp>(
+          "timestamp_seconds(c0)", std::optional<int64_t>(std::nullopt)),
+      std::nullopt);
+  EXPECT_EQ(
+      evaluateOnce<Timestamp>(
+          "timestamp_millis(c0)", std::optional<int64_t>(std::nullopt)),
+      std::nullopt);
+
+  // ANSI mode does not change the behavior; TRY returns NULL.
+  enableAnsiMode();
+  VELOX_ASSERT_USER_THROW_CODE(
+      secondsToTimestamp<int64_t>(kMaxBigint),
+      error_code::kArithmeticError,
+      "long overflow");
+  VELOX_ASSERT_USER_THROW_CODE(
+      millisToTimestamp(kMinBigint),
+      error_code::kArithmeticError,
+      "long overflow");
+  EXPECT_EQ(
+      evaluateOnce<Timestamp>(
+          "try(timestamp_seconds(c0))", std::optional<int64_t>(kMaxBigint)),
+      std::nullopt);
+  EXPECT_EQ(
+      evaluateOnce<Timestamp>(
+          "try(timestamp_millis(c0))", std::optional<int64_t>(kMaxBigint)),
+      std::nullopt);
 }
 
 TEST_F(DateTimeFunctionsTest, secondsToTimestamp) {

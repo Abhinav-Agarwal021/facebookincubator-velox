@@ -1105,7 +1105,15 @@ struct MillisToTimestampFunction {
 
   template <typename T>
   FOLLY_ALWAYS_INLINE void call(out_type<Timestamp>& result, const T& millis) {
-    result = Timestamp::fromMillisNoError(millis);
+    // Spark uses Math.multiplyExact, which fails regardless of ANSI mode.
+    int64_t micros;
+    if (__builtin_mul_overflow(
+            static_cast<int64_t>(millis),
+            Timestamp::kMicrosecondsInMillisecond,
+            &micros)) [[unlikely]] {
+      VELOX_ARITHMETIC_ERROR("long overflow");
+    }
+    result = Timestamp::fromMicros(micros);
   }
 };
 
@@ -1116,6 +1124,14 @@ struct SecondsToTimestampFunction {
   template <typename T>
   FOLLY_ALWAYS_INLINE bool call(out_type<Timestamp>& result, T seconds) {
     if constexpr (std::is_integral_v<T>) {
+      // Spark uses Math.multiplyExact, which fails regardless of ANSI mode.
+      int64_t micros;
+      if (__builtin_mul_overflow(
+              static_cast<int64_t>(seconds),
+              Timestamp::kMicrosecondsInSecond,
+              &micros)) [[unlikely]] {
+        VELOX_ARITHMETIC_ERROR("long overflow");
+      }
       result = Timestamp(static_cast<int64_t>(seconds), 0);
       return true;
     } else {
