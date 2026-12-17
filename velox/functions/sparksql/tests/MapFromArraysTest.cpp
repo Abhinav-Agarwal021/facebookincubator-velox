@@ -264,6 +264,41 @@ TEST_F(MapFromArraysTest, mismatchedArrayLengths) {
       "The key array and value array of MapData must have the same length.");
 }
 
+TEST_F(MapFromArraysTest, constantKeysCheckLengthsBeforeKeys) {
+  const std::string lengthError =
+      "The key array and value array of MapData must have the same length.";
+  const auto constantKeys = [&](const std::string& json, vector_size_t size) {
+    return BaseVector::wrapInConstant(
+        size, 0, makeArrayVectorFromJson<int64_t>({json}));
+  };
+
+  // Like Spark, a length mismatch is reported before a bad key.
+  const auto shortValues = makeArrayVectorFromJson<int64_t>({"[10, 20]"});
+  for (const bool throwOnDuplicate : {true, false}) {
+    setThrowExceptionOnDuplicateMapKeys(throwOnDuplicate);
+    testMapFromArraysFails(
+        constantKeys("[1, null, 3]", 1), shortValues, lengthError);
+  }
+  setThrowExceptionOnDuplicateMapKeys(true);
+  testMapFromArraysFails(
+      constantKeys("[1, 1, 3]", 1), shortValues, lengthError);
+
+  // The bad key fails only the rows whose lengths match.
+  setThrowExceptionOnDuplicateMapKeys(false);
+  const auto keys = constantKeys("[1, null]", 2);
+  VELOX_ASSERT_USER_THROW_CODE(
+      evaluate(
+          "map_from_arrays(c0, c1)",
+          makeRowVector(
+              {keys, makeArrayVectorFromJson<int64_t>({"[10, 20]", "[30]"})})),
+      spark_error_code::kNullMapKey,
+      "Cannot use null as map key!");
+  testMapFromArraysFails(
+      keys,
+      makeArrayVectorFromJson<int64_t>({"[10]", "[20, 30]"}),
+      lengthError);
+}
+
 TEST_F(MapFromArraysTest, complexTypeKeys) {
   auto keys = makeNestedArrayVectorFromJson<int64_t>({
       "[[1, 2], [3, 4]]",
