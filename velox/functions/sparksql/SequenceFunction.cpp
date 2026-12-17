@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <algorithm>
+
 #include "velox/functions/lib/Sequence.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
@@ -33,10 +35,11 @@ void throwIllegalSequenceBoundaries(int64_t start, int64_t stop, int64_t step) {
       step);
 }
 
-// Spark raises COLLECTION_SIZE_LIMIT_EXCEEDED.PARAMETER only when the result
-// would exceed its array length limit. A lower limit set by
-// max_elements_size_in_repeat_and_sequence keeps the default error.
-void throwSequenceTooManyElements(int128_t count, int32_t maxElementsSize) {
+// Spark raises COLLECTION_SIZE_LIMIT_EXCEEDED.PARAMETER whenever the result
+// would exceed its array length limit, also when
+// max_elements_size_in_repeat_and_sequence is higher. A count above a lower
+// configured limit but within Spark's limit keeps the default error.
+void checkSequenceElementCount(int128_t count, int32_t maxElementsSize) {
   if (count <= kSparkMaxRoundedArrayLength) {
     return;
   }
@@ -44,13 +47,13 @@ void throwSequenceTooManyElements(int128_t count, int32_t maxElementsSize) {
       kCollectionSizeLimitExceededParameter,
       "result of sequence function must not have more than {} entries, but "
       "got {}",
-      maxElementsSize,
+      std::min(maxElementsSize, kSparkMaxRoundedArrayLength),
       std::to_string(count));
 }
 
 constexpr SequenceErrorHandlers kSequenceErrorHandlers{
     .invalidBoundaries = throwIllegalSequenceBoundaries,
-    .tooManyElements = throwSequenceTooManyElements};
+    .checkElementCount = checkSequenceElementCount};
 
 std::vector<std::shared_ptr<exec::FunctionSignature>> sequenceSignatures() {
   // Integer types: 2-arg (start, stop) and 3-arg (start, stop, step).

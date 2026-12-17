@@ -156,6 +156,18 @@ TEST_F(SequenceTest, stepZeroError) {
           })),
       spark_error_code::kLegacyErrorTemp3243,
       "Illegal sequence boundaries: 1 to 5 by 0");
+  // Spark returns [5] for sequence(5, 5, 0). This case keeps the error without
+  // a Spark error code.
+  VELOX_ASSERT_USER_THROW_CODE(
+      evaluate(
+          "sequence(c0, c1, c2)",
+          makeRowVector({
+              makeFlatVector<int64_t>({5}),
+              makeFlatVector<int64_t>({5}),
+              makeFlatVector<int64_t>({0}),
+          })),
+      error_code::kInvalidArgument.c_str(),
+      "step must not be zero");
 }
 
 TEST_F(SequenceTest, wrongDirectionError) {
@@ -250,6 +262,20 @@ TEST_F(SequenceTest, sizeLimitErrorCodes) {
       spark_error_code::kCollectionSizeLimitExceededParameter,
       "result of sequence function must not have more than 2147483632 "
       "entries, but got 18446744073709551616");
+
+  // Above Spark's limit but within a higher configured limit.
+  queryCtx_->testingOverrideConfigUnsafe(
+      {{core::QueryConfig::kMaxElementsSizeInRepeatAndSequence, "2147483647"}});
+  VELOX_ASSERT_USER_THROW_CODE(
+      evaluate(
+          "sequence(c0, c1)",
+          makeRowVector({
+              makeFlatVector<int64_t>({1}),
+              makeFlatVector<int64_t>({2'147'483'640}),
+          })),
+      spark_error_code::kCollectionSizeLimitExceededParameter,
+      "result of sequence function must not have more than 2147483632 "
+      "entries, but got 2147483640");
 
   queryCtx_->testingOverrideConfigUnsafe(
       {{core::QueryConfig::kMaxElementsSizeInRepeatAndSequence, "10000"}});

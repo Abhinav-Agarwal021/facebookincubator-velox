@@ -225,7 +225,7 @@ void registerSliceFunction(
     const std::string& prefix,
     TypeKind kind,
     std::string_view defaultOwner,
-    SliceErrorHandlers errorHandlers = {}) {
+    SliceErrorHandlers errorHandlers) {
   auto kindName = exec::sanitizeName(std::string(TypeKindName::toName(kind)));
 
   std::vector<std::shared_ptr<exec::FunctionSignature>> signatures = {
@@ -249,7 +249,8 @@ void registerSliceFunction(
 void registerBigintSliceFunction(
     const std::string& prefix,
     std::string_view defaultOwner) {
-  registerSliceFunction(prefix, TypeKind::BIGINT, defaultOwner);
+  registerSliceFunction(
+      prefix, TypeKind::BIGINT, defaultOwner, /*errorHandlers=*/{});
 }
 
 void registerIntegerSliceFunction(
