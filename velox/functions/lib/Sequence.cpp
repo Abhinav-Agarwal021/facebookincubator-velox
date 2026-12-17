@@ -213,6 +213,8 @@ vector_size_t SequenceFunction<T, K>::checkArguments(
   T stop = stopVector->valueAt<T>(row);
   auto step = getStep(
       toInt64(start), toInt64(stop), stepVector, row, isDate, isYearMonth);
+  // Spark returns [start] for a step of 0 with start == stop, but this case
+  // keeps the error below without a dialect error code.
   if (step == 0 && errorHandlers.invalidBoundaries != nullptr &&
       start != stop) {
     errorHandlers.invalidBoundaries(toInt64(start), toInt64(stop), step);
@@ -236,9 +238,8 @@ vector_size_t SequenceFunction<T, K>::checkArguments(
         1; // prevent overflow
   }
 
-  if (sequenceCount > maxElementsSize &&
-      errorHandlers.tooManyElements != nullptr) {
-    errorHandlers.tooManyElements(sequenceCount, maxElementsSize);
+  if (errorHandlers.checkElementCount != nullptr) {
+    errorHandlers.checkElementCount(sequenceCount, maxElementsSize);
   }
   VELOX_USER_CHECK_LE(
       sequenceCount,

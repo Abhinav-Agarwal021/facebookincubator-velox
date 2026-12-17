@@ -20,17 +20,18 @@
 namespace facebook::velox::functions {
 
 /// Optional callbacks with which a dialect raises its own errors for invalid
-/// arguments of sequence, e.g. errors with an error code. A callback is
-/// expected to throw. If a callback is not set or returns, sequence raises its
-/// default error.
+/// arguments of sequence, e.g. errors with an error code. A callback throws to
+/// raise its error. If a callback is not set or returns, sequence continues
+/// with its default checks and errors.
 struct SequenceErrorHandlers {
   /// Called with the start, stop and step values when step is 0 and start !=
   /// stop, or when step does not lead from start to stop.
   void (*invalidBoundaries)(int64_t start, int64_t stop, int64_t step) =
       nullptr;
-  /// Called with the number of elements and the limit when the result has
-  /// more elements than the limit.
-  void (*tooManyElements)(int128_t count, int32_t maxElementsSize) = nullptr;
+  /// Called with the number of elements and the configured limit before
+  /// sequence checks the number against that limit, so that a dialect can
+  /// raise its own error for its own limit.
+  void (*checkElementCount)(int128_t count, int32_t maxElementsSize) = nullptr;
 };
 
 /// Sequence function that generates an array of values from start to stop
