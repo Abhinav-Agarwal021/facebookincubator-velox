@@ -1516,20 +1516,28 @@ TEST_F(DateTimeFunctionsTest, millisToTimestamp) {
   EXPECT_EQ(millisToTimestamp(kMin), parseTimestamp("1969-12-07 03:28:36.352"));
   VELOX_ASSERT_USER_THROW_CODE(
       millisToTimestamp(kMaxBigint),
-      error_code::kArithmeticError,
-      "long overflow");
+      spark_error_code::kDatetimeOverflow,
+      "Datetime operation overflow: create a TIMESTAMP from "
+      "9223372036854775807L milliseconds since the epoch");
   VELOX_ASSERT_USER_THROW_CODE(
       millisToTimestamp(kMinBigint),
-      error_code::kArithmeticError,
-      "long overflow");
+      spark_error_code::kDatetimeOverflow,
+      "Datetime operation overflow: create a TIMESTAMP from "
+      "-9223372036854775808L milliseconds since the epoch");
 }
 
-// Spark multiplies integral seconds and milliseconds with Math.multiplyExact,
-// so a result outside the BIGINT microsecond range throws "long overflow"
-// regardless of ANSI mode.
+// Spark raises DATETIME_OVERFLOW regardless of ANSI mode when the number of
+// microseconds of integral seconds or milliseconds does not fit in BIGINT.
 TEST_F(DateTimeFunctionsTest, integralToTimestampOverflow) {
   const auto millisToTimestamp = [&](int64_t millis) {
     return evaluateOnce<Timestamp, int64_t>("timestamp_millis(c0)", millis);
+  };
+  const auto overflowMessage = [](int64_t value, std::string_view unit) {
+    return fmt::format(
+        "Datetime operation overflow: create a TIMESTAMP from {}L {} since "
+        "the epoch",
+        value,
+        unit);
   };
 
   // Largest and smallest seconds whose microseconds fit in BIGINT.
@@ -1548,8 +1556,8 @@ TEST_F(DateTimeFunctionsTest, integralToTimestampOverflow) {
     SCOPED_TRACE(seconds);
     VELOX_ASSERT_USER_THROW_CODE(
         secondsToTimestamp<int64_t>(seconds),
-        error_code::kArithmeticError,
-        "long overflow");
+        spark_error_code::kDatetimeOverflow,
+        overflowMessage(seconds, "seconds"));
   }
 
   // Largest and smallest milliseconds whose microseconds fit in BIGINT.
@@ -1566,8 +1574,8 @@ TEST_F(DateTimeFunctionsTest, integralToTimestampOverflow) {
     SCOPED_TRACE(millis);
     VELOX_ASSERT_USER_THROW_CODE(
         millisToTimestamp(millis),
-        error_code::kArithmeticError,
-        "long overflow");
+        spark_error_code::kDatetimeOverflow,
+        overflowMessage(millis, "milliseconds"));
   }
 
   // NULL input returns NULL.
@@ -1584,12 +1592,12 @@ TEST_F(DateTimeFunctionsTest, integralToTimestampOverflow) {
   enableAnsiMode();
   VELOX_ASSERT_USER_THROW_CODE(
       secondsToTimestamp<int64_t>(kMaxBigint),
-      error_code::kArithmeticError,
-      "long overflow");
+      spark_error_code::kDatetimeOverflow,
+      overflowMessage(kMaxBigint, "seconds"));
   VELOX_ASSERT_USER_THROW_CODE(
       millisToTimestamp(kMinBigint),
-      error_code::kArithmeticError,
-      "long overflow");
+      spark_error_code::kDatetimeOverflow,
+      overflowMessage(kMinBigint, "milliseconds"));
   EXPECT_EQ(
       evaluateOnce<Timestamp>(
           "try(timestamp_seconds(c0))", std::optional<int64_t>(kMaxBigint)),

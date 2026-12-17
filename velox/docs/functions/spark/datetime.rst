@@ -464,11 +464,11 @@ These functions support TIMESTAMP and DATE input types.
 
     Returns timestamp from the number of milliseconds since UTC epoch.
     Supported types are: TINYINT, SMALLINT, INTEGER and BIGINT.
-    Throws "long overflow" regardless of ANSI mode if the number of
-    microseconds does not fit in BIGINT. ::
+    Throws an error with the error code ``SPARK:DATETIME_OVERFLOW`` regardless
+    of ANSI mode if the number of microseconds does not fit in BIGINT. ::
 
         SELECT timestamp_millis(1230219000123); -- '2008-12-25 15:30:00.123'
-        SELECT timestamp_millis(9223372036854776); -- "long overflow"
+        SELECT timestamp_millis(9223372036854776); -- SPARK:DATETIME_OVERFLOW
 
 .. spark:function:: timestamp_seconds(x) -> timestamp
 
@@ -479,11 +479,11 @@ These functions support TIMESTAMP and DATE input types.
     (FLOAT, DOUBLE), the function scales the input to microseconds, truncates
     towards zero, and saturates the result to the minimum and maximum values allowed
     in Spark. Returns NULL when ``x`` is NaN or Infinity. For integral types,
-    throws "long overflow" regardless of ANSI mode if the number of
-    microseconds does not fit in BIGINT. ::
+    throws an error with the error code ``SPARK:DATETIME_OVERFLOW`` regardless
+    of ANSI mode if the number of microseconds does not fit in BIGINT. ::
 
         SELECT timestamp_seconds(1230219000); -- '2008-12-25 15:30:00'
-        SELECT timestamp_seconds(9223372036855); -- "long overflow"
+        SELECT timestamp_seconds(9223372036855); -- SPARK:DATETIME_OVERFLOW
         SELECT timestamp_seconds(1230219000.123); -- '2008-12-25 15:30:00.123'
         SELECT timestamp_seconds(double(1.1234567)); -- '1970-01-01 00:00:01.123456'
         SELECT timestamp_seconds(double('inf')); -- NULL
