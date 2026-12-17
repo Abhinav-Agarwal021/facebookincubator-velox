@@ -40,7 +40,19 @@ VELOX_DEFINE_ENUM_NAME(ExprKind, exprKindNames);
 
 TypedExprPtr ITypedExpr::withInputs(std::vector<TypedExprPtr> inputs) const {
   VELOX_CHECK_EQ(inputs.size(), inputs_.size());
-  return withInputsImpl(std::move(inputs));
+  auto result = withInputsImpl(std::move(inputs));
+  if (!tag_.empty()) {
+    // 'result' is a new node that no other code has seen yet.
+    const_cast<ITypedExpr&>(*result).tag_ = tag_;
+  }
+  return result;
+}
+
+TypedExprPtr ITypedExpr::withTag(std::string tag) const {
+  auto result = withInputsImpl(inputs_);
+  // 'result' is a new node that no other code has seen yet.
+  const_cast<ITypedExpr&>(*result).tag_ = std::move(tag);
+  return result;
 }
 
 void ITypedExpr::appendToString(std::string& out, ExprToStringContext& /*ctx*/)
