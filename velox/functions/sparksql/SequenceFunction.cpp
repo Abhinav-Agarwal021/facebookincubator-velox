@@ -16,13 +16,11 @@
 #include <algorithm>
 
 #include "velox/functions/lib/Sequence.h"
+#include "velox/functions/sparksql/ArraySizeLimit.h"
 #include "velox/functions/sparksql/SparkErrors.h"
 
 namespace facebook::velox::functions::sparksql {
 namespace {
-
-// Spark's ByteArrayMethods.MAX_ROUNDED_ARRAY_LENGTH.
-constexpr int32_t kSparkMaxRoundedArrayLength = 2'147'483'632;
 
 // Spark raises _LEGACY_ERROR_TEMP_3243 when the step does not lead from start
 // to stop.
@@ -40,14 +38,14 @@ void throwIllegalSequenceBoundaries(int64_t start, int64_t stop, int64_t step) {
 // max_elements_size_in_repeat_and_sequence is higher. A count above a lower
 // configured limit but within Spark's limit keeps the default error.
 void checkSequenceElementCount(int128_t count, int32_t maxElementsSize) {
-  if (count <= kSparkMaxRoundedArrayLength) {
+  if (count <= kMaxRoundedArrayLength) {
     return;
   }
   SPARK_USER_FAIL(
       kCollectionSizeLimitExceededParameter,
       "result of sequence function must not have more than {} entries, but "
       "got {}",
-      std::min(maxElementsSize, kSparkMaxRoundedArrayLength),
+      std::min(maxElementsSize, kMaxRoundedArrayLength),
       std::to_string(count));
 }
 
