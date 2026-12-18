@@ -41,6 +41,6 @@ void registerBigintSliceFunction(
 // INTEGER type for start and length (Spark's behavior).
 void registerIntegerSliceFunction(
     const std::string& prefix,
-    std::string_view defaultOwner = {},
-    SliceErrorHandlers errorHandlers = {});
+    std::string_view defaultOwner,
+    SliceErrorHandlers errorHandlers);
 } // namespace facebook::velox::functions
