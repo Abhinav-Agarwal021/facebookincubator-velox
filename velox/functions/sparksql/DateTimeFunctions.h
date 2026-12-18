@@ -1117,7 +1117,7 @@ struct MillisToTimestampFunction {
           "milliseconds since the epoch",
           static_cast<int64_t>(millis));
     }
-    result = Timestamp::fromMicros(micros);
+    result = Timestamp::fromMillis(static_cast<int64_t>(millis));
   }
 };
 
