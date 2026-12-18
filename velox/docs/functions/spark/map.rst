@@ -77,7 +77,7 @@ Map Functions
 
         SELECT map_from_entries(array(struct(1, 'a'), struct(2, 'null'))); -- {1 -> 'a', 2 -> 'null'}
         SELECT map_from_entries(array(struct(1, 'a'), null)); -- {null}
-        SELECT map_from_entries(array(struct(null, 'a'))); -- "map key cannot be null"
+        SELECT map_from_entries(array(struct(null, 'a'))); -- "Cannot use null as map key!"
         SELECT map_from_entries(array(struct(1, 'a'), struct(1, 'b'))); -- "Duplicate map keys (1) are not allowed"
 
     Top-level ``REAL`` and ``DOUBLE`` keys ``-0.0`` and ``0.0`` are the same key unless
