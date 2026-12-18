@@ -3102,6 +3102,11 @@ TEST_P(ParameterizedExprTest, exceptionTag) {
   assertExprErrorTag(plus(mod->withTag("mod"), c0)->withTag("plus"), "mod");
   assertExprErrorTag(plus(mod, c0)->withTag("plus"), "");
 
+  // With constant folding, (1 - 1) folds to 0 and the optimizer rebuilds the
+  // tagged mod over it through withInputs(), which keeps the tag.
+  assertExprErrorTag(
+      parseExpression("c0 % (1 - 1)", rowType)->withTag("mod"), "mod");
+
   // A cast is not a call.
   assertExprErrorTag(cast->withTag("cast"), "cast");
 

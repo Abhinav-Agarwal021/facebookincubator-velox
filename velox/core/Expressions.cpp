@@ -588,7 +588,7 @@ TypedExprPtr CallTypedExpr::create(
       std::move(type), std::move(inputs), obj["functionName"].asString());
 }
 
-TypedExprPtr FieldAccessTypedExpr::withInputsImpl(
+std::shared_ptr<ITypedExpr> FieldAccessTypedExpr::withInputsImpl(
     std::vector<TypedExprPtr> inputs) const {
   // A column reference has no inputs.
   if (inputs.empty()) {

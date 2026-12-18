@@ -493,5 +493,8 @@ tag.
 
 When evaluation of a tagged expression fails, the error reports the tag in
 ``ExpressionExceptionProperties::tag``, next to ``functionName`` and
-``expression``. This is best effort: an expression that Velox creates itself,
-for example during constant folding, has no tag.
+``expression``. The error reports the tag of the innermost expression that
+throws, never that of an enclosing expression. If the expression that throws
+has no tag, the error has no tag either, even when an enclosing expression has
+one. This is best effort: an expression that Velox creates itself, for example
+during constant folding, has no tag.
