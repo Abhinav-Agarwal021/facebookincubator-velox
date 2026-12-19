@@ -98,6 +98,36 @@ class DateTimeFunctionsTest : public SparkFunctionBaseTest {
   auto secondsToTimestamp(T seconds) {
     return evaluateOnce<Timestamp, T>("timestamp_seconds(c0)", seconds);
   }
+
+  // Spark raises DATETIME_OVERFLOW regardless of ANSI mode when 'values' in
+  // 'unit' since the epoch do not fit in BIGINT microseconds; TRY returns
+  // NULL.
+  void assertTimestampOverflow(
+      const std::string& functionName,
+      const std::string& unit,
+      const std::vector<int64_t>& values) {
+    const auto expr = fmt::format("{}(c0)", functionName);
+    const auto tryExpr = fmt::format("try({})", expr);
+    for (const bool ansiEnabled : {false, true}) {
+      queryCtx_->testingOverrideConfigUnsafe({
+          {SparkQueryConfig::qualify(SparkQueryConfig::kAnsiEnabled),
+           ansiEnabled ? "true" : "false"},
+      });
+      for (const auto value : values) {
+        SCOPED_TRACE(fmt::format("{} ANSI: {}", value, ansiEnabled));
+        VELOX_ASSERT_USER_THROW_CODE(
+            (evaluateOnce<Timestamp, int64_t>(expr, value)),
+            spark_error_code::kDatetimeOverflow,
+            fmt::format(
+                "Datetime operation overflow: create a TIMESTAMP from {}L {} "
+                "since the epoch",
+                value,
+                unit));
+        EXPECT_EQ(
+            (evaluateOnce<Timestamp, int64_t>(tryExpr, value)), std::nullopt);
+      }
+    }
+  }
 };
 
 TEST_F(DateTimeFunctionsTest, toUtcTimestamp) {
@@ -1527,32 +1557,14 @@ TEST_F(DateTimeFunctionsTest, millisToTimestamp) {
       millisToTimestamp(-9'223'372'036'854'775),
       parseTimestamp("-290308-12-21 19:59:05.225"));
 
-  // Spark raises DATETIME_OVERFLOW regardless of ANSI mode when the number of
-  // microseconds does not fit in BIGINT; TRY returns NULL.
-  const auto assertOverflow = [&]() {
-    for (const int64_t millis :
-         {int64_t{9'223'372'036'854'776},
-          int64_t{-9'223'372'036'854'776},
-          int64_t{1} << 62,
-          kMaxBigint,
-          kMinBigint}) {
-      SCOPED_TRACE(millis);
-      VELOX_ASSERT_USER_THROW_CODE(
-          millisToTimestamp(millis),
-          spark_error_code::kDatetimeOverflow,
-          fmt::format(
-              "Datetime operation overflow: create a TIMESTAMP from {}L "
-              "milliseconds since the epoch",
-              millis));
-    }
-    EXPECT_EQ(
-        evaluateOnce<Timestamp>(
-            "try(timestamp_millis(c0))", std::optional<int64_t>(kMaxBigint)),
-        std::nullopt);
-  };
-  assertOverflow();
-  enableAnsiMode();
-  assertOverflow();
+  assertTimestampOverflow(
+      "timestamp_millis",
+      "milliseconds",
+      {9'223'372'036'854'776,
+       -9'223'372'036'854'776,
+       int64_t{1} << 62,
+       kMaxBigint,
+       kMinBigint});
 }
 
 TEST_F(DateTimeFunctionsTest, secondsToTimestamp) {
@@ -1679,32 +1691,14 @@ TEST_F(DateTimeFunctionsTest, secondsToTimestamp) {
       secondsToTimestamp<int64_t>(-9'223'372'036'854),
       parseTimestamp("-290308-12-21 19:59:06"));
 
-  // Spark raises DATETIME_OVERFLOW regardless of ANSI mode when the number of
-  // microseconds does not fit in BIGINT; TRY returns NULL.
-  const auto assertOverflow = [&]() {
-    for (const int64_t seconds :
-         {int64_t{9'223'372'036'855},
-          int64_t{-9'223'372'036'855},
-          int64_t{1} << 62,
-          kMaxBigint,
-          kMinBigint}) {
-      SCOPED_TRACE(seconds);
-      VELOX_ASSERT_USER_THROW_CODE(
-          secondsToTimestamp<int64_t>(seconds),
-          spark_error_code::kDatetimeOverflow,
-          fmt::format(
-              "Datetime operation overflow: create a TIMESTAMP from {}L "
-              "seconds since the epoch",
-              seconds));
-    }
-    EXPECT_EQ(
-        evaluateOnce<Timestamp>(
-            "try(timestamp_seconds(c0))", std::optional<int64_t>(kMaxBigint)),
-        std::nullopt);
-  };
-  assertOverflow();
-  enableAnsiMode();
-  assertOverflow();
+  assertTimestampOverflow(
+      "timestamp_seconds",
+      "seconds",
+      {9'223'372'036'855,
+       -9'223'372'036'855,
+       int64_t{1} << 62,
+       kMaxBigint,
+       kMinBigint});
 }
 
 TEST_F(DateTimeFunctionsTest, timestampToMicros) {
