@@ -497,7 +497,9 @@ class DecimalUtil : public DecimalArithmetic {
   /// Firstly, it parses the varchar to DecimalComponents which contains the
   /// message that can represent a decimal value. Secondly, processes the
   /// exponent to get the scale. Thirdly, compute the rescaled value. Returns
-  /// status for the outcome of computing.
+  /// status for the outcome of computing. If 's' is not a number, the error
+  /// has the error code INVALID_ARGUMENT, so callers can tell it apart from a
+  /// value that does not fit, which has no error code.
   template <typename T>
   static Status castFromString(
       const StringView s,

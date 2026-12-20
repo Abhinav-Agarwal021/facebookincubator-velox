@@ -291,7 +291,8 @@ Status DecimalUtil::parseStringToDecimalComponents(
   if (auto status =
           parseDecimalComponents(s.data(), s.size(), decimalComponents);
       !status.ok()) {
-    return Status::UserError("Value is not a number. " + status.message());
+    return Status::UserError("Value is not a number. " + status.message())
+        .withErrorCode(error_code::kInvalidArgument.toStdString());
   }
 
   // Count number of significant digits (without leading zeros).

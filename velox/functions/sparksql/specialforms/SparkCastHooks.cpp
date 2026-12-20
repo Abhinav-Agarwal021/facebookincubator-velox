@@ -22,6 +22,7 @@
 #include "velox/common/EnumDefine.h"
 #include "velox/common/base/VeloxException.h"
 #include "velox/functions/lib/string/StringImpl.h"
+#include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/SparkQueryConfig.h"
 #include "velox/functions/sparksql/TimestampUtils.h"
 #include "velox/type/TimestampConversion.h"
@@ -103,7 +104,8 @@ Expected<Timestamp> SparkCastHooks::castNumberToTimestamp(
     }
     return folly::makeUnexpected(
         Status::UserError(
-            "The value cannot be cast to TIMESTAMP due to an overflow."));
+            "The value cannot be cast to TIMESTAMP due to an overflow.")
+            .withErrorCode(std::string(spark_error_code::kCastOverflow)));
   }
 
   if (micros < kMinTimestampMicros) {
@@ -112,7 +114,8 @@ Expected<Timestamp> SparkCastHooks::castNumberToTimestamp(
     }
     return folly::makeUnexpected(
         Status::UserError(
-            "The value cannot be cast to TIMESTAMP due to an overflow."));
+            "The value cannot be cast to TIMESTAMP due to an overflow.")
+            .withErrorCode(std::string(spark_error_code::kCastOverflow)));
   }
 
   return Timestamp::fromMicrosNoError(static_cast<int64_t>(micros));
@@ -147,7 +150,8 @@ Expected<std::optional<Timestamp>> SparkCastHooks::castDoubleToTimestamp(
   if (std::isnan(value) || std::isinf(value)) [[unlikely]] {
     return folly::makeUnexpected(
         Status::UserError(
-            "The value cannot be cast to TIMESTAMP because it is malformed."));
+            "The value cannot be cast to TIMESTAMP because it is malformed.")
+            .withErrorCode(std::string(spark_error_code::kCastInvalidInput)));
   }
 
   auto result = castNumberToTimestamp(value, /*allowOverflow=*/false);
@@ -226,5 +230,22 @@ exec::PolicyType SparkCastHooks::getPolicy() const {
     return exec::PolicyType::SparkCastPolicy;
   }
   return exec::PolicyType::SparkAnsiCastPolicy;
+}
+
+std::string_view SparkCastHooks::castErrorCode(
+    const TypePtr& fromType,
+    const TypePtr& toType) const {
+  if (mode_ != SparkCastMode::kAnsi) {
+    return {};
+  }
+  // Spark reports any string it cannot cast with CAST_INVALID_INPUT, including
+  // integral strings out of the range of the target type.
+  if (fromType->isVarchar()) {
+    return spark_error_code::kCastInvalidInput;
+  }
+  if (toType->isIntegral()) {
+    return spark_error_code::kCastOverflow;
+  }
+  return {};
 }
 } // namespace facebook::velox::functions::sparksql

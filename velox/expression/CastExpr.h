@@ -369,13 +369,16 @@ class CastExpr : public SpecialForm {
   /// wrapped
   /// @param makeErrorDetails Callable returning the error details string. It is
   /// invoked lazily and only when the error details are actually needed.
+  /// @param errorCode Error code to attach to the error, if not empty. See
+  /// CastHooks::castErrorCode().
   template <typename TResult, typename TMakeErrorDetails>
   void setCastError(
       vector_size_t row,
       EvalCtx& context,
       TResult* result,
       bool& wrapException,
-      TMakeErrorDetails makeErrorDetails) const {
+      TMakeErrorDetails makeErrorDetails,
+      std::string_view errorCode = {}) const {
     if (setNullInResultAtError()) {
       result->setNull(row, true);
       return;
@@ -384,7 +387,11 @@ class CastExpr : public SpecialForm {
     if (context.captureErrorDetails()) {
       const std::string details = makeErrorDetails();
       if (!details.empty()) {
-        context.setStatus(row, Status::UserError("{}", details));
+        auto status = Status::UserError("{}", details);
+        if (!errorCode.empty()) {
+          status = std::move(status).withErrorCode(std::string(errorCode));
+        }
+        context.setStatus(row, status);
         return;
       }
     }
@@ -413,6 +420,7 @@ class CastExpr : public SpecialForm {
   /// @param result The result vector to update
   /// @param wrapException Output parameter indicating if exception should be
   /// wrapped
+  /// @param errorCode Error code to attach to the error, if not empty.
   template <typename T, typename TResult, typename TMakeErrorDetails>
   void setResultOrError(
       vector_size_t row,
@@ -420,11 +428,16 @@ class CastExpr : public SpecialForm {
       TMakeErrorDetails makeErrorDetails,
       EvalCtx& context,
       TResult* result,
-      bool& wrapException) const {
+      bool& wrapException,
+      std::string_view errorCode = {}) const {
     if (castResult.hasError()) {
-      setCastError(row, context, result, wrapException, [&] {
-        return makeErrorDetails(castResult.error().message());
-      });
+      setCastError(
+          row,
+          context,
+          result,
+          wrapException,
+          [&] { return makeErrorDetails(castResult.error().message()); },
+          errorCode);
     } else {
       result->set(row, castResult.value());
     }

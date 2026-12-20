@@ -67,11 +67,25 @@ inline std::string makeErrorMessage(
       details);
 }
 
+// Returns a user error for a failed cast of 'input' at 'row'. Attaches
+// 'errorCode' when it is not empty, otherwise uses INVALID_ARGUMENT.
 inline std::exception_ptr makeBadCastException(
     const TypePtr& resultType,
     const BaseVector& input,
     vector_size_t row,
-    const std::string& errorDetails) {
+    const std::string& errorDetails,
+    std::string_view errorCode = {}) {
+  if (!errorCode.empty()) {
+    return std::make_exception_ptr(VeloxUserError(
+        __FILE__,
+        __LINE__,
+        __FUNCTION__,
+        "",
+        makeErrorMessage(input, row, resultType, errorDetails),
+        error_source::kErrorSourceUser,
+        errorCode,
+        false));
+  }
   return std::make_exception_ptr(VeloxUserError(
       std::current_exception(),
       makeErrorMessage(input, row, resultType, errorDetails),
@@ -161,26 +175,26 @@ void CastExpr::applyCastKernel(
     FlatVector<typename TypeTraits<ToKind>::NativeType>* result) {
   bool wrapException = true;
   auto setError = [&](const std::string& details) INLINE_LAMBDA {
-    setCastError(row, context, result, wrapException, [&] {
-      return makeErrorMessage(*input, row, result->type(), details);
-    });
+    setCastError(
+        row,
+        context,
+        result,
+        wrapException,
+        [&] { return makeErrorMessage(*input, row, result->type(), details); },
+        hooks_->castErrorCode(input->type(), result->type()));
   };
 
   // If castResult has an error, set the error in context. Otherwise, set the
   // value in castResult directly to result. This lambda should be called only
   // when ToKind is primitive and is not VARCHAR or VARBINARY.
-  auto setResultOrStatus = [&](const auto& castResult,
-                               vector_size_t row) INLINE_LAMBDA {
-    setResultOrError(
-        row,
-        castResult,
-        [&](const std::string& details) INLINE_LAMBDA {
-          return makeErrorMessage(*input, row, result->type(), details);
-        },
-        context,
-        result,
-        wrapException);
-  };
+  auto setResultOrStatus = [&](const auto& castResult, vector_size_t row)
+                               INLINE_LAMBDA {
+                                 if (castResult.hasError()) {
+                                   setError(castResult.error().message());
+                                 } else {
+                                   result->set(row, castResult.value());
+                                 }
+                               };
 
   try {
     auto inputRowValue = input->valueAt(row);
@@ -219,7 +233,18 @@ void CastExpr::applyCastKernel(
       const auto castResult =
           hooks_->castDoubleToTimestamp(static_cast<double>(inputRowValue));
       if (castResult.hasError()) {
-        setError(castResult.error().message());
+        // The error code depends on the value, e.g. NaN vs. overflow, so the
+        // hook attaches it to the status.
+        setCastError(
+            row,
+            context,
+            result,
+            wrapException,
+            [&] {
+              return makeErrorMessage(
+                  *input, row, result->type(), castResult.error().message());
+            },
+            castResult.error().errorCode());
       } else {
         if (castResult.value().has_value()) {
           result->set(row, castResult.value().value());
@@ -422,8 +447,16 @@ void CastExpr::applyVarcharToDecimalCastKernel(
       if (setNullInResultAtError()) {
         result->setNull(row, true);
       } else {
+        // castFromString() marks malformed input with INVALID_ARGUMENT. An
+        // overflow keeps the default code.
+        const auto errorCode =
+            status.errorCode() == error_code::kInvalidArgument
+            ? hooks_->castErrorCode(input.type(), toType)
+            : std::string_view{};
         context.setVeloxExceptionError(
-            row, makeBadCastException(toType, input, row, status.message()));
+            row,
+            makeBadCastException(
+                toType, input, row, status.message(), errorCode));
       }
     }
   });
@@ -552,7 +585,11 @@ VectorPtr CastExpr::applyDecimalToIntegralCast(
           context.setVeloxExceptionError(
               row,
               makeBadCastException(
-                  result->type(), input, row, "Out of bounds."));
+                  result->type(),
+                  input,
+                  row,
+                  "Out of bounds.",
+                  hooks_->castErrorCode(fromType, toType)));
         }
         return;
       }

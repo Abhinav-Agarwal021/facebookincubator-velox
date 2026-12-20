@@ -20,6 +20,7 @@
 #include "velox/core/Expressions.h"
 #include "velox/core/QueryConfig.h"
 #include "velox/functions/prestosql/tests/CastBaseTest.h"
+#include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/SparkQueryConfig.h"
 #include "velox/functions/sparksql/registration/Register.h"
 #include "velox/functions/sparksql/types/CalendarInterval.h"
@@ -194,6 +195,31 @@ class SparkCastExprTest : public functions::test::CastBaseTest {
     setAnsiSupport(true);
     assertCast("cast", toType, input, error);
     assertCast("spark_legacy_cast", toType, input, error);
+  }
+
+  // Checks that ANSI casts of 'input' to 'toType' fail with a user error with
+  // 'errorCode' and a message that contains 'error', and that 'try_cast'
+  // returns NULL.
+  void testAnsiErrorCode(
+      const VectorPtr& input,
+      const TypePtr& toType,
+      std::string_view errorCode,
+      const std::string& error) {
+    SCOPED_TRACE(
+        fmt::format(
+            "CAST({} '{}' AS {})",
+            input->type()->toString(),
+            input->toString(0),
+            toType->toString()));
+    setAnsiSupport(false);
+    VELOX_ASSERT_USER_THROW_CODE(
+        evaluateCast("spark_ansi_cast", toType, input), errorCode, error);
+    assertCast(
+        "try_cast", toType, input, makeNullConstant(toType, input->size()));
+
+    setAnsiSupport(true);
+    VELOX_ASSERT_USER_THROW_CODE(
+        evaluateCast("cast", toType, input), errorCode, error);
   }
 
   // Returns a string of 'numZeros' zeros, used to build long decimal values.
@@ -2579,6 +2605,124 @@ TEST_F(SparkCastExprTest, rowToRow) {
           makeNullableFlatVector<int64_t>({std::nullopt, std::nullopt}),
           makeNullableFlatVector<int64_t>({6, std::nullopt}),
       }));
+}
+
+TEST_F(SparkCastExprTest, ansiErrorCodes) {
+  using functions::sparksql::spark_error_code::kCastInvalidInput;
+  using functions::sparksql::spark_error_code::kCastOverflow;
+
+  // Spark reports any string that it cannot cast with CAST_INVALID_INPUT,
+  // including integral strings out of range.
+  for (const auto& [value, toType] :
+       std::vector<std::pair<std::string, TypePtr>>{
+           {"1a", INTEGER()},
+           {"128", TINYINT()},
+           {"9223372036854775808", BIGINT()},
+           {"", SMALLINT()},
+           {"abc", REAL()},
+           {"1.2.3", DOUBLE()},
+           {"invalid", BOOLEAN()},
+           {"2015-13-01", DATE()},
+           {"abc", TIMESTAMP()},
+           {"24:00:00", TIME_MICRO_UTC()},
+           {"0.0444a", DECIMAL(38, 0)},
+           {"1e", DECIMAL(10, 2)},
+       }) {
+    testAnsiErrorCode(
+        makeFlatVector<std::string>({value}),
+        toType,
+        kCastInvalidInput,
+        fmt::format(
+            "Cannot cast VARCHAR '{}' to {}", value, toType->toString()));
+  }
+
+  // Non-finite floating-point values are invalid input for TIMESTAMP.
+  testAnsiErrorCode(
+      makeFlatVector<double>({std::numeric_limits<double>::quiet_NaN()}),
+      TIMESTAMP(),
+      kCastInvalidInput,
+      "Cannot cast DOUBLE");
+  testAnsiErrorCode(
+      makeFlatVector<float>({kInf}),
+      TIMESTAMP(),
+      kCastInvalidInput,
+      "Cannot cast REAL");
+
+  // Casts to integral types fail only on overflow.
+  testAnsiErrorCode(
+      makeFlatVector<int64_t>({2'147'483'649}),
+      INTEGER(),
+      kCastOverflow,
+      "Cannot cast BIGINT '2147483649' to INTEGER");
+  testAnsiErrorCode(
+      makeFlatVector<int32_t>({128}),
+      TINYINT(),
+      kCastOverflow,
+      "Cannot cast INTEGER '128' to TINYINT");
+  testAnsiErrorCode(
+      makeFlatVector<double>({1e12}),
+      INTEGER(),
+      kCastOverflow,
+      "Cannot cast DOUBLE");
+  testAnsiErrorCode(
+      makeFlatVector<double>({std::numeric_limits<double>::quiet_NaN()}),
+      BIGINT(),
+      kCastOverflow,
+      "Cannot cast DOUBLE");
+  testAnsiErrorCode(
+      makeFlatVector<float>({kInf}),
+      SMALLINT(),
+      kCastOverflow,
+      "Cannot cast REAL");
+  testAnsiErrorCode(
+      makeFlatVector<int64_t>({456}, DECIMAL(6, 0)),
+      TINYINT(),
+      kCastOverflow,
+      "Cannot cast DECIMAL(6, 0) '456' to TINYINT. Out of bounds.");
+  testAnsiErrorCode(
+      makeFlatVector<int128_t>(
+          {static_cast<int128_t>(std::numeric_limits<int64_t>::max()) + 1},
+          DECIMAL(20, 0)),
+      BIGINT(),
+      kCastOverflow,
+      "Cannot cast DECIMAL(20, 0) '9223372036854775808' to BIGINT. Out of bounds.");
+  testAnsiErrorCode(
+      makeFlatVector<Timestamp>({Timestamp(10'000'000'000, 0)}),
+      INTEGER(),
+      kCastOverflow,
+      "Cannot cast TIMESTAMP");
+
+  // Floating-point values out of the TIMESTAMP range overflow.
+  testAnsiErrorCode(
+      makeFlatVector<double>({std::numeric_limits<double>::max()}),
+      TIMESTAMP(),
+      kCastOverflow,
+      "Cannot cast DOUBLE");
+
+  // Spark reports these errors with other conditions, e.g.
+  // NUMERIC_VALUE_OUT_OF_RANGE for decimal overflows, so they keep the default
+  // code.
+  const std::string_view kDefaultCode = error_code::kInvalidArgument.c_str();
+  testAnsiErrorCode(
+      makeFlatVector<std::string>({std::string(280, '9')}),
+      DECIMAL(38, 0),
+      kDefaultCode,
+      "Value too large.");
+  testAnsiErrorCode(
+      makeFlatVector<int64_t>({1'000}),
+      DECIMAL(3, 0),
+      kDefaultCode,
+      "Cannot cast BIGINT '1000' to DECIMAL(3, 0)");
+  testAnsiErrorCode(
+      makeFlatVector<int64_t>({12'345}, DECIMAL(5, 0)),
+      DECIMAL(3, 0),
+      kDefaultCode,
+      "Cannot cast DECIMAL '12345' to DECIMAL(3, 0)");
+  testAnsiErrorCode(
+      makeFlatVector<double>({1e10}),
+      DECIMAL(5, 2),
+      kDefaultCode,
+      "to DECIMAL(5, 2)");
 }
 
 } // namespace

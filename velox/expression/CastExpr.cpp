@@ -222,6 +222,7 @@ VectorPtr CastExpr::castToDate(
   switch (fromType->kind()) {
     case TypeKind::VARCHAR: {
       auto* inputVector = input.as<SimpleVector<StringView>>();
+      const auto errorCode = hooks_->castErrorCode(fromType, DATE());
       applyToSelectedNoThrowLocal(context, rows, castResult, [&](int row) {
         bool wrapException = true;
         try {
@@ -235,7 +236,8 @@ VectorPtr CastExpr::castToDate(
               },
               context,
               resultFlatVector,
-              wrapException);
+              wrapException,
+              errorCode);
         } catch (const VeloxUserError& ue) {
           if (!wrapException) {
             throw;
@@ -513,6 +515,7 @@ VectorPtr CastExpr::castToTime(
 
       auto* inputVector = input.as<SimpleVector<StringView>>();
       auto* resultFlatVector = castResult->as<FlatVector<int64_t>>();
+      const auto errorCode = hooks_->castErrorCode(fromType, toType);
 
       applyToSelectedNoThrowLocal(context, rows, castResult, [&](int row) {
         bool wrapException = true;
@@ -528,7 +531,8 @@ VectorPtr CastExpr::castToTime(
             },
             context,
             resultFlatVector,
-            wrapException);
+            wrapException,
+            errorCode);
       });
 
       return castResult;

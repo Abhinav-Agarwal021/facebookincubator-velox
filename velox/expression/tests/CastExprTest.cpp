@@ -1441,6 +1441,41 @@ TEST_F(CastExprTest, errorHandling) {
       "Non-whitespace character found after end of conversion");
 }
 
+TEST_F(CastExprTest, errorCode) {
+  // Presto cast errors keep the default error code on paths where Spark casts
+  // attach Spark error codes.
+  auto testErrorCode = [&](const VectorPtr& input,
+                           const std::string& toType,
+                           const std::string& error) {
+    SCOPED_TRACE(fmt::format("{} to {}", input->toString(0), toType));
+    VELOX_ASSERT_USER_THROW_CODE(
+        evaluate(fmt::format("cast(c0 as {})", toType), makeRowVector({input})),
+        error_code::kInvalidArgument,
+        error);
+  };
+
+  testErrorCode(
+      makeFlatVector<std::string>({"1abc"}),
+      "integer",
+      "Cannot cast VARCHAR '1abc' to INTEGER.");
+  testErrorCode(
+      makeFlatVector<int64_t>({2'147'483'648}),
+      "integer",
+      "Cannot cast BIGINT '2147483648' to INTEGER.");
+  testErrorCode(
+      makeFlatVector<int64_t>({1'000}, DECIMAL(4, 0)),
+      "tinyint",
+      "Cannot cast DECIMAL(4, 0) '1000' to TINYINT. Out of bounds.");
+  testErrorCode(
+      makeFlatVector<std::string>({"1a"}),
+      "decimal(10, 2)",
+      "Cannot cast VARCHAR '1a' to DECIMAL(10, 2). Value is not a number.");
+  testErrorCode(
+      makeFlatVector<std::string>({"2015-13-01"}),
+      "date",
+      "Cannot cast VARCHAR '2015-13-01' to DATE.");
+}
+
 constexpr vector_size_t kVectorSize = 1'000;
 
 TEST_F(CastExprTest, mapCast) {
