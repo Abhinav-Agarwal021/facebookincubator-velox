@@ -774,12 +774,15 @@ struct AddMonthsFunction {
       VELOX_USER_FAIL(expected.error().message());
     }
     int64_t daysSinceEpoch = expected.value();
-    VELOX_USER_CHECK_EQ(
-        daysSinceEpoch,
-        (int32_t)daysSinceEpoch,
-        "Integer overflow in add_months({}, {})",
-        DATE()->toString(date),
-        numMonths);
+    if (daysSinceEpoch != static_cast<int32_t>(daysSinceEpoch)) [[unlikely]] {
+      SPARK_USER_FAIL(
+          kArithmeticOverflow,
+          "({} vs. {}) Integer overflow in add_months({}, {})",
+          daysSinceEpoch,
+          static_cast<int32_t>(daysSinceEpoch),
+          DATE()->toString(date),
+          numMonths);
+    }
     result = daysSinceEpoch;
   }
 };

@@ -23,6 +23,7 @@
 #include "velox/expression/FunctionCallToSpecialForm.h"
 #include "velox/expression/SpecialFormRegistry.h"
 #include "velox/expression/VectorFunction.h"
+#include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/type/DecimalUtil.h"
 #include "velox/vector/DecodedVector.h"
 
@@ -186,7 +187,11 @@ class DecimalRoundFunction : public exec::VectorFunction {
             row,
             threadSkipErrorDetails()
                 ? Status::UserError()
-                : Status::UserError("Decimal overflow in {}.", name_));
+                : Status::UserError("Decimal overflow in {}.", name_)
+                      .withErrorCode(
+                          std::string(
+                              spark_error_code::
+                                  kNumericValueOutOfRangeWithoutSuggestion)));
         return;
       }
       rawResults[row] = static_cast<TResult>(rounded * factors_.multiplyFactor);
