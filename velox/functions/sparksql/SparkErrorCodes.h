@@ -57,6 +57,8 @@ inline constexpr std::string_view kIllegalDayOfWeek =
 /// uses it when no try_* function can be suggested, e.g. negating an interval.
 inline constexpr std::string_view kIntervalArithmeticOverflowWithoutSuggestion =
     "SPARK:INTERVAL_ARITHMETIC_OVERFLOW.WITHOUT_SUGGESTION";
+inline constexpr std::string_view kInvalidArrayIndex =
+    "SPARK:INVALID_ARRAY_INDEX";
 inline constexpr std::string_view kInvalidFractionOfSecond =
     "SPARK:INVALID_FRACTION_OF_SECOND";
 inline constexpr std::string_view kInvalidIndexOfZero =

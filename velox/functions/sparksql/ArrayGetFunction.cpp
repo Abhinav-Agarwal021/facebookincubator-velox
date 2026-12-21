@@ -16,6 +16,7 @@
 
 #include "velox/functions/sparksql/ArrayGetFunction.h"
 #include "velox/functions/lib/SubscriptUtil.h"
+#include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/SparkQueryConfig.h"
 
 namespace facebook::velox::functions::sparksql {
@@ -55,6 +56,29 @@ class ArrayGetFunction : public SubscriptImpl<
 
     return signatures;
   }
+
+ protected:
+  // Spark raises INVALID_ARRAY_INDEX for a negative or out-of-bounds index
+  // with ANSI mode enabled. The messages stay the same.
+  Status negativeIndexError(int64_t index) const override {
+    if (threadSkipErrorDetails()) {
+      return Status::UserError();
+    }
+    return Base::negativeIndexError(index).withErrorCode(
+        std::string(spark_error_code::kInvalidArrayIndex));
+  }
+
+  Status indexOutOfBoundsError(int64_t index, vector_size_t arraySize)
+      const override {
+    if (threadSkipErrorDetails()) {
+      return Status::UserError();
+    }
+    return Base::indexOutOfBoundsError(index, arraySize)
+        .withErrorCode(std::string(spark_error_code::kInvalidArrayIndex));
+  }
+
+ private:
+  using Base = SubscriptImpl<!failOnError, !failOnError, !failOnError, false>;
 };
 } // namespace
 
