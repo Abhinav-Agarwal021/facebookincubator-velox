@@ -143,6 +143,33 @@ TEST(StatusTest, errorCode) {
       status, Status::UserError("division by zero").withErrorCode("SPARK:Y"));
 }
 
+TEST(StatusTest, failingExpression) {
+  ASSERT_EQ("", Status::OK().failingExpression());
+  ASSERT_EQ("", Status::UserError("error").failingExpression());
+  EXPECT_THAT(
+      [] { static_cast<void>(Status::OK().withFailingExpression("a > b")); },
+      testing::ThrowsMessage<std::invalid_argument>(
+          testing::HasSubstr("Cannot attach failing expression to ok status")));
+
+  const auto status = Status::UserError("(2 vs. 1) Too big.")
+                          .withErrorCode("SPARK:X")
+                          .withFailingExpression("2 > 1");
+  ASSERT_EQ("(2 vs. 1) Too big.", status.message());
+  ASSERT_EQ("2 > 1", status.failingExpression());
+  ASSERT_EQ(
+      "User error [SPARK:X]: (2 vs. 1) Too big.\nExpression: 2 > 1",
+      status.toString());
+
+  // Copy and withMessage keep the failing expression.
+  Status copy = status;
+  ASSERT_EQ("2 > 1", copy.failingExpression());
+  ASSERT_EQ("2 > 1", status.withMessage("other").failingExpression());
+
+  // Equality includes the failing expression.
+  ASSERT_NE(
+      status, Status::UserError("(2 vs. 1) Too big.").withErrorCode("SPARK:X"));
+}
+
 Status returnIf(bool cond) {
   VELOX_RETURN_IF(cond, Status::Invalid("error"));
   return Status::OK();
@@ -159,6 +186,7 @@ Status returnNotOk(Status s) {
     return Status::OK();               \
   }
 
+STATUS_MACRO_TEST(NoMessage, VELOX_USER_RETURN(2 > 1));
 STATUS_MACRO_TEST(EmptyMessage, VELOX_USER_RETURN_GT(2, 1));
 STATUS_MACRO_TEST(Format, VELOX_USER_RETURN_GT(2, 1, "Occurred {} times.", 5));
 STATUS_MACRO_TEST(GT, VELOX_USER_RETURN_GT(2, 1, "User error occurred."));
@@ -202,53 +230,57 @@ TEST(StatusTest, statusMacros) {
 
   ASSERT_EQ(
       returnMacroCheck(),
-      Status::UserError(
-          "Reason: User error occurred.\nExpression: status.code() != StatusCode::kCancelled\n"));
+      Status::UserError("User error occurred.")
+          .withFailingExpression("status.code() != StatusCode::kCancelled"));
+  ASSERT_EQ(
+      returnMacroNoMessage(),
+      Status::UserError("").withFailingExpression("2 > 1"));
   ASSERT_EQ(
       returnMacroEmptyMessage(),
-      Status::UserError("Reason: (2 vs. 1)\nExpression: 2 > 1\n"));
+      Status::UserError("(2 vs. 1)").withFailingExpression("2 > 1"));
   ASSERT_EQ(
       returnMacroFormat(),
-      Status::UserError(
-          "Reason: (2 vs. 1) Occurred 5 times.\nExpression: 2 > 1\n"));
+      Status::UserError("(2 vs. 1) Occurred 5 times.")
+          .withFailingExpression("2 > 1"));
   ASSERT_EQ(
       returnMacroGT(),
-      Status::UserError(
-          "Reason: (2 vs. 1) User error occurred.\nExpression: 2 > 1\n"));
+      Status::UserError("(2 vs. 1) User error occurred.")
+          .withFailingExpression("2 > 1"));
   ASSERT_EQ(
       returnMacroGE(),
-      Status::UserError(
-          "Reason: (2 vs. 1) User error occurred.\nExpression: 2 >= 1\n"));
+      Status::UserError("(2 vs. 1) User error occurred.")
+          .withFailingExpression("2 >= 1"));
   ASSERT_EQ(
       returnMacroLT(),
-      Status::UserError(
-          "Reason: (1 vs. 2) User error occurred.\nExpression: 1 < 2\n"));
+      Status::UserError("(1 vs. 2) User error occurred.")
+          .withFailingExpression("1 < 2"));
   ASSERT_EQ(
       returnMacroLE(),
-      Status::UserError(
-          "Reason: (1 vs. 2) User error occurred.\nExpression: 1 <= 2\n"));
+      Status::UserError("(1 vs. 2) User error occurred.")
+          .withFailingExpression("1 <= 2"));
   ASSERT_EQ(
       returnMacroEQ(),
-      Status::UserError(
-          "Reason: (1 vs. 1) User error occurred.\nExpression: 1 == 1\n"));
+      Status::UserError("(1 vs. 1) User error occurred.")
+          .withFailingExpression("1 == 1"));
   ASSERT_EQ(
       returnMacroNE(),
-      Status::UserError(
-          "Reason: (1 vs. 3) User error occurred.\nExpression: 1 != 3\n"));
+      Status::UserError("(1 vs. 3) User error occurred.")
+          .withFailingExpression("1 != 3"));
   ASSERT_EQ(
       returnMacroNULL(),
-      Status::UserError(
-          "Reason: User error occurred.\nExpression: nullptr == nullptr\n"));
+      Status::UserError("User error occurred.")
+          .withFailingExpression("nullptr == nullptr"));
   Status status = Status::OK();
   ASSERT_EQ(
       returnNotNull(&status),
-      Status::UserError(
-          "Reason: User error occurred.\nExpression: status != nullptr\n"));
+      Status::UserError("User error occurred.")
+          .withFailingExpression("status != nullptr"));
 }
 
 TEST(StatusTest, statusMacrosSkipDetails) {
   ScopedThreadSkipErrorDetails skipErrorDetails(true);
   ASSERT_EQ(returnMacroCheck(), Status::UserError());
+  ASSERT_EQ(returnMacroNoMessage(), Status::UserError());
   ASSERT_EQ(returnMacroEmptyMessage(), Status::UserError());
   ASSERT_EQ(returnMacroFormat(), Status::UserError());
   ASSERT_EQ(returnMacroGT(), Status::UserError());

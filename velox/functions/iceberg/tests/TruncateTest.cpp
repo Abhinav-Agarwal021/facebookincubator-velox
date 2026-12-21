@@ -108,11 +108,9 @@ TEST_F(TruncateTest, bigint) {
   EXPECT_EQ(truncate<int64_t>(2, -1), -2);
   EXPECT_EQ(truncate<int64_t>(10, std::nullopt), std::nullopt);
   VELOX_ASSERT_THROW(
-      truncate<int64_t>(0, 34),
-      "Reason: (0 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<int64_t>(0, 34), "(0 vs. 0) Invalid truncate width");
   VELOX_ASSERT_THROW(
-      truncate<int64_t>(-3, 34),
-      "Reason: (-3 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<int64_t>(-3, 34), "(-3 vs. 0) Invalid truncate width");
 }
 
 TEST_F(TruncateTest, string) {
@@ -135,17 +133,13 @@ TEST_F(TruncateTest, string) {
   EXPECT_EQ(truncate<std::string>(4, "测试raul试测"), "测试ra");
 
   VELOX_ASSERT_THROW(
-      truncate<std::string>(0, "abc"),
-      "Reason: (0 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<std::string>(0, "abc"), "(0 vs. 0) Invalid truncate width");
   VELOX_ASSERT_THROW(
-      truncate<std::string>(-3, "abc"),
-      "Reason: (-3 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<std::string>(-3, "abc"), "(-3 vs. 0) Invalid truncate width");
   VELOX_ASSERT_THROW(
-      truncate<std::string>(0, "测试"),
-      "Reason: (0 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<std::string>(0, "测试"), "(0 vs. 0) Invalid truncate width");
   VELOX_ASSERT_THROW(
-      truncate<std::string>(-3, "测试"),
-      "Reason: (-3 vs. 0) Invalid truncate width\nExpression: width <= 0");
+      truncate<std::string>(-3, "测试"), "(-3 vs. 0) Invalid truncate width");
 }
 
 TEST_F(TruncateTest, unicodeBoundaries) {
