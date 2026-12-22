@@ -862,13 +862,13 @@ TEST(DecimalTest, castFromStringError) {
   testCastFromString<int128_t>(
       "", 38, 0, "Value is not a number. Input is empty.");
 
-  // Only an input that is not a number has the INVALID_ARGUMENT error code.
+  // Only an input that is not a number has kNotANumberErrorCode.
   EXPECT_EQ(
       castFromString<int128_t>("0.0444a", 38, 0).errorCode(),
-      error_code::kInvalidArgument.toStdString());
+      DecimalUtil::kNotANumberErrorCode);
   EXPECT_EQ(
       castFromString<int64_t>("1e2147483648", 10, 2).errorCode(),
-      error_code::kInvalidArgument.toStdString());
+      DecimalUtil::kNotANumberErrorCode);
   EXPECT_EQ(castFromString<int128_t>("1.23e67", 38, 0).errorCode(), "");
   EXPECT_EQ(castFromString<int64_t>("1e1", 5, 5).errorCode(), "");
 

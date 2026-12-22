@@ -369,8 +369,8 @@ class CastExpr : public SpecialForm {
   /// wrapped
   /// @param makeErrorDetails Callable returning the error details string. It is
   /// invoked lazily and only when the error details are actually needed.
-  /// @param errorCode Error code to attach to the error, if not empty. See
-  /// CastHooks::castErrorCode().
+  /// @param errorCode Error code from CastHooks::castErrorCode() to attach
+  /// to the error, if not empty.
   template <typename TResult, typename TMakeErrorDetails>
   void setCastError(
       vector_size_t row,
@@ -378,7 +378,7 @@ class CastExpr : public SpecialForm {
       TResult* result,
       bool& wrapException,
       TMakeErrorDetails makeErrorDetails,
-      std::string_view errorCode = {}) const {
+      std::string_view errorCode) const {
     if (setNullInResultAtError()) {
       result->setNull(row, true);
       return;
@@ -404,9 +404,15 @@ class CastExpr : public SpecialForm {
       vector_size_t row,
       EvalCtx& context,
       TResult* result,
-      bool& wrapException) const {
+      bool& wrapException,
+      std::string_view errorCode) const {
     setCastError(
-        row, context, result, wrapException, [] { return std::string{}; });
+        row,
+        context,
+        result,
+        wrapException,
+        [] { return std::string{}; },
+        errorCode);
   }
 
   /// Helper to set result or error from Expected<T> cast result.
@@ -420,7 +426,10 @@ class CastExpr : public SpecialForm {
   /// @param result The result vector to update
   /// @param wrapException Output parameter indicating if exception should be
   /// wrapped
-  /// @param errorCode Error code to attach to the error, if not empty.
+  /// @param fromType The cast source type, passed to
+  /// CastHooks::castErrorCode().
+  /// @param toType The cast target type, passed to
+  /// CastHooks::castErrorCode().
   template <typename T, typename TResult, typename TMakeErrorDetails>
   void setResultOrError(
       vector_size_t row,
@@ -429,7 +438,8 @@ class CastExpr : public SpecialForm {
       EvalCtx& context,
       TResult* result,
       bool& wrapException,
-      std::string_view errorCode = {}) const {
+      const TypePtr& fromType,
+      const TypePtr& toType) const {
     if (castResult.hasError()) {
       setCastError(
           row,
@@ -437,7 +447,7 @@ class CastExpr : public SpecialForm {
           result,
           wrapException,
           [&] { return makeErrorDetails(castResult.error().message()); },
-          errorCode);
+          hooks_->castErrorCode(fromType, toType, castResult.error()));
     } else {
       result->set(row, castResult.value());
     }

@@ -25,6 +25,7 @@
 #include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/SparkQueryConfig.h"
 #include "velox/functions/sparksql/TimestampUtils.h"
+#include "velox/type/DecimalUtil.h"
 #include "velox/type/TimestampConversion.h"
 #include "velox/type/Type.h"
 #include "velox/type/tz/TimeZoneMap.h"
@@ -234,13 +235,21 @@ exec::PolicyType SparkCastHooks::getPolicy() const {
 
 std::string_view SparkCastHooks::castErrorCode(
     const TypePtr& fromType,
-    const TypePtr& toType) const {
+    const TypePtr& toType,
+    const Status& error) const {
   if (mode_ != SparkCastMode::kAnsi) {
     return {};
   }
-  // Spark reports any string it cannot cast with CAST_INVALID_INPUT, including
-  // integral strings out of the range of the target type.
+  if ((fromType->isDouble() || fromType->isReal()) && toType->isTimestamp()) {
+    return error.errorCode();
+  }
   if (fromType->isVarchar()) {
+    if (toType->isDecimal() &&
+        error.errorCode() != DecimalUtil::kNotANumberErrorCode) {
+      return {};
+    }
+    // Spark reports any other string it cannot cast with CAST_INVALID_INPUT,
+    // including integral strings out of the range of the target type.
     return spark_error_code::kCastInvalidInput;
   }
   if (toType->isIntegral()) {

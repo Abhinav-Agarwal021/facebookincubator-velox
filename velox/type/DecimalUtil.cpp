@@ -292,7 +292,7 @@ Status DecimalUtil::parseStringToDecimalComponents(
           parseDecimalComponents(s.data(), s.size(), decimalComponents);
       !status.ok()) {
     return Status::UserError("Value is not a number. " + status.message())
-        .withErrorCode(error_code::kInvalidArgument.toStdString());
+        .withErrorCode(std::string(kNotANumberErrorCode));
   }
 
   // Count number of significant digits (without leading zeros).

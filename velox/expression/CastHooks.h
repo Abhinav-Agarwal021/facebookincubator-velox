@@ -159,13 +159,16 @@ class CastHooks {
   /// false.
   virtual bool isScientific() const = 0;
 
-  /// Returns the error code to attach to a cast error from 'fromType' to
-  /// 'toType', e.g. an engine-specific error condition. An empty code keeps
-  /// the default code, INVALID_ARGUMENT. The code is attached only when error
-  /// details are captured.
+  /// Returns the error code to attach to a failed cast from 'fromType' to
+  /// 'toType', e.g. an engine-specific error condition. 'error' is the status
+  /// the failed conversion returned, or OK if it did not return a status. An
+  /// empty code keeps the default code, INVALID_ARGUMENT. The returned code
+  /// can refer to 'error'. CastExpr calls this at every cast error site and
+  /// attaches the code only when error details are captured.
   virtual std::string_view castErrorCode(
       const TypePtr& /*fromType*/,
-      const TypePtr& /*toType*/) const {
+      const TypePtr& /*toType*/,
+      const Status& /*error*/) const {
     return {};
   }
 
