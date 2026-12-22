@@ -198,9 +198,15 @@ STATUS_MACRO_TEST(NE, VELOX_USER_RETURN_NE(1, 3, "User error occurred."));
 STATUS_MACRO_TEST(
     NULL,
     VELOX_USER_RETURN_NULL(nullptr, "User error occurred."));
+STATUS_MACRO_TEST(NullNoMessage, VELOX_USER_RETURN_NULL(nullptr));
 
 Status returnNotNull(Status* status) {
   VELOX_USER_RETURN_NOT_NULL(status, "User error occurred.");
+  return Status::OK();
+}
+
+Status returnNotNullNoMessage(Status* status) {
+  VELOX_USER_RETURN_NOT_NULL(status);
   return Status::OK();
 }
 
@@ -275,6 +281,12 @@ TEST(StatusTest, statusMacros) {
       returnNotNull(&status),
       Status::UserError("User error occurred.")
           .withFailingExpression("status != nullptr"));
+  ASSERT_EQ(
+      returnMacroNullNoMessage(),
+      Status::UserError("").withFailingExpression("nullptr == nullptr"));
+  ASSERT_EQ(
+      returnNotNullNoMessage(&status),
+      Status::UserError("").withFailingExpression("status != nullptr"));
 }
 
 TEST(StatusTest, statusMacrosSkipDetails) {
