@@ -133,10 +133,12 @@ Expr::Expr(
     VectorFunctionMetadata metadata,
     std::string name,
     bool trackCpuUsage,
+    std::string tag,
     std::vector<VectorFunctionListeners> listeners)
     : type_(std::move(type)),
       inputs_(std::move(inputs)),
       name_(std::move(name)),
+      tag_(std::move(tag)),
       vectorFunction_(std::move(vectorFunction)),
       vectorFunctionMetadata_{std::move(metadata)},
       specialFormKind_{std::nullopt},

@@ -39,6 +39,14 @@ struct ParseOptions {
   // When true, corrects this default.
   bool correctWindowFrameDefault = false;
 
+  /// When true, sets the tag of each function call, operator and column
+  /// reference to its 0-based character offset in the SQL text, for example
+  /// "2" for '+' in "a + b". Errors raised while evaluating the expression
+  /// report the tag in ExpressionExceptionProperties::tag. DuckDB records no
+  /// offset for constants, casts, AND, OR, CASE, IS NULL and lambdas, so these
+  /// get no tag. See core::IExpr::tag().
+  bool tagWithQueryLocation = false;
+
   /// SQL functions could be registered with different prefixes by the user.
   /// This parameter is the registered prefix of presto or spark functions,
   /// which helps generate the correct Velox expression.

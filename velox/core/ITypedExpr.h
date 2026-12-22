@@ -67,8 +67,16 @@ class ITypedExpr : public ISerializable {
   ITypedExpr(ExprKind kind, TypePtr type)
       : kind_{kind}, type_{std::move(type)}, inputs_{} {}
 
-  ITypedExpr(ExprKind kind, TypePtr type, std::vector<TypedExprPtr> inputs)
-      : kind_{kind}, type_{std::move(type)}, inputs_{std::move(inputs)} {}
+  /// @param tag Opaque tag of this expression. See tag().
+  ITypedExpr(
+      ExprKind kind,
+      TypePtr type,
+      std::vector<TypedExprPtr> inputs,
+      std::string tag = {})
+      : kind_{kind},
+        type_{std::move(type)},
+        inputs_{std::move(inputs)},
+        tag_{std::move(tag)} {}
 
   // A copy keeps the stored hash, since it describes the same tree. Defined
   // explicitly because std::atomic is not copyable.
@@ -110,15 +118,17 @@ class ITypedExpr : public ISerializable {
   /// that of an enclosing expression, even when the one that throws has no
   /// tag.
   ///
+  /// The tag is set when the expression is constructed and never changes.
+  /// Code that builds an expression to replace another decides which tag the
+  /// new expression gets. withInputs(), rewriteInputNames() and serialize()
+  /// keep the tag.
+  ///
   /// The tag does not take part in hash() or operator==, so expressions that
   /// differ only in their tags are still deduplicated. The one that is kept
-  /// keeps its own tag. withInputs() and serialize() keep the tag.
+  /// keeps its own tag.
   const std::string& tag() const {
     return tag_;
   }
-
-  /// Returns a copy of this expression with 'tag' as its tag. See tag().
-  TypedExprPtr withTag(std::string tag) const;
 
   bool isInputKind() const {
     return kind_ == ExprKind::kInput;
@@ -256,9 +266,8 @@ class ITypedExpr : public ISerializable {
 
  protected:
   // Implements withInputs(), which has checked that 'inputs' has as many
-  // expressions as inputs(). Returns a new node, never 'this', which no other
-  // code has seen yet, so that withInputs() and withTag() can set its tag.
-  virtual std::shared_ptr<ITypedExpr> withInputsImpl(
+  // expressions as inputs(). The result has the tag of this expression.
+  virtual TypedExprPtr withInputsImpl(
       std::vector<TypedExprPtr> inputs) const = 0;
 
   // Appends this node's own textual form to 'out', recursing into inputs via
@@ -332,9 +341,7 @@ class ITypedExpr : public ISerializable {
   const ExprKind kind_;
   const TypePtr type_;
   const std::vector<TypedExprPtr> inputs_;
-  // Not const so that withTag() and withInputs() can set it on the new node
-  // that withInputsImpl() returns.
-  std::string tag_;
+  const std::string tag_;
   // Hash of the tree rooted at this node, or 0 until hash() computes it.
   mutable std::atomic<size_t> hash_{0};
 };

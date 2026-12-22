@@ -488,20 +488,36 @@ This enables use cases like expression-based sampling and deduplication.
 Expression Tags
 ```````````````
 
-Each expression node can carry an optional opaque tag, a string set with
-``withTag()`` and read with ``tag()``. The caller that builds the plan chooses
-the tag, for example to point back to the place in the query text an
-expression came from. Velox never interprets it.
+Each expression node can carry an optional opaque tag, a string passed to the
+constructor and read with ``tag()``. The tag is const: it is set when the node
+is built and never changes. The caller that builds the plan chooses the tag,
+for example to point back to the place in the query text an expression came
+from. Velox never interprets it.
 
 The tag does not take part in ``hash()`` or ``operator==``. Expressions that
 differ only in their tags are still compiled into one Expr instance, which
-keeps the tag of the first one. ``withInputs()`` and serialization keep the
-tag.
+keeps the tag of the first one. ``withInputs()``, ``rewriteInputNames()`` and
+serialization keep the tag. A rewrite keeps the tag of the expression it
+replaces, for example ``split_to_map`` rewritten to
+``$internal$split_to_map``.
+
+``ExprCompiler`` passes the tag of each ``ITypedExpr`` to the constructor of
+the ``Expr`` it compiles it into. Special forms, such as ``CAST``, ``IF`` and
+``AND``, get it as the last argument of
+``FunctionCallToSpecialForm::constructSpecialForm()``.
 
 When evaluation of a tagged expression fails, the error reports the tag in
 ``ExpressionExceptionProperties::tag``, next to ``functionName`` and
 ``expression``. The error reports the tag of the innermost expression that
 throws, never that of an enclosing expression. If the expression that throws
 has no tag, the error has no tag either, even when an enclosing expression has
-one. This is best effort: an expression that Velox creates itself, for example
-during constant folding, has no tag.
+one. A cast to the type of its input compiles to the input, so an error there
+reports the tag of the input.
+
+The untyped ``core::IExpr`` carries a tag as well, and
+``Expressions::inferTypes()`` copies it to the ``ITypedExpr`` it builds. With
+``ParseOptions::tagWithQueryLocation`` the DuckDB SQL parser tags each function
+call, operator and column reference with its 0-based offset in the SQL text.
+For example, in ``c0 + c0 % c1`` the ``%`` is tagged ``8``, so a division by
+zero there reports tag ``8``. DuckDB records no offset for constants, casts,
+``AND``, ``OR``, ``CASE``, ``IS NULL`` and lambdas, so these get no tag.
