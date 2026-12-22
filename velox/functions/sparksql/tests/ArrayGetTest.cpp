@@ -101,19 +101,19 @@ TEST_F(ArrayGetTest, getArrayItem) {
   VELOX_ASSERT_USER_THROW_CODE(
       getArrayItem(-1),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index cannot be negative, Index: -1");
+      "The index -1 is out of bounds. The array has 3 elements.");
   VELOX_ASSERT_USER_THROW_CODE(
       getArrayItem(3),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index out of bounds, Index: 3 Array size: 3");
+      "The index 3 is out of bounds. The array has 3 elements.");
   VELOX_ASSERT_USER_THROW_CODE(
       (arrayGet<int32_t, int8_t>(arrayVector, 5, "get_array_item")),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index out of bounds, Index: 5 Array size: 3");
+      "The index 5 is out of bounds. The array has 3 elements.");
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, -1)), std::nullopt);
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, 3)), std::nullopt);
 
-  // Non-constant index.
+  // Non-constant index. The error reports the array size of the failing row.
   auto input = makeRowVector({
       makeArrayVector<int32_t>({{1, 2, 3}, {1, 2}, {1}}),
       makeFlatVector<int32_t>({0, 1, -2}),
@@ -121,7 +121,7 @@ TEST_F(ArrayGetTest, getArrayItem) {
   VELOX_ASSERT_USER_THROW_CODE(
       evaluate("get_array_item(c0, c1)", input),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index cannot be negative, Index: -2");
+      "The index -2 is out of bounds. The array has 1 elements.");
   assertEqualVectors(
       makeNullableFlatVector<int32_t>({1, 2, std::nullopt}),
       evaluate("try(get_array_item(c0, c1))", input));
@@ -133,7 +133,7 @@ TEST_F(ArrayGetTest, getArrayItem) {
   VELOX_ASSERT_USER_THROW_CODE(
       evaluate("get_array_item(c0, c1)", input),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index out of bounds, Index: 5 Array size: 2");
+      "The index 5 is out of bounds. The array has 2 elements.");
 
   // TRY returns NULL for the failing rows.
   assertEqualVectors(

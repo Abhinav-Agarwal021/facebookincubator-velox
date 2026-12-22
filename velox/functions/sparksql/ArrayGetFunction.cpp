@@ -23,6 +23,19 @@ namespace facebook::velox::functions::sparksql {
 
 namespace {
 
+// Returns Spark's QueryExecutionErrors.invalidArrayIndexError. Under TRY the
+// error details are skipped, so no message or code is built.
+Status invalidArrayIndexError(int64_t index, vector_size_t arraySize) {
+  if (threadSkipErrorDetails()) {
+    return Status::UserError();
+  }
+  return Status::UserError(
+             "The index {} is out of bounds. The array has {} elements.",
+             index,
+             arraySize)
+      .withErrorCode(std::string(spark_error_code::kInvalidArrayIndex));
+}
+
 // get(array, index) and get_array_item(array, index) -> array[index]
 //
 // Both access the array at a 0-based index. Spark's get() never throws, and
@@ -58,27 +71,17 @@ class ArrayGetFunction : public SubscriptImpl<
   }
 
  protected:
-  // Spark raises INVALID_ARRAY_INDEX for a negative or out-of-bounds index
-  // with ANSI mode enabled. The messages stay the same.
-  Status negativeIndexError(int64_t index) const override {
-    if (threadSkipErrorDetails()) {
-      return Status::UserError();
-    }
-    return Base::negativeIndexError(index).withErrorCode(
-        std::string(spark_error_code::kInvalidArrayIndex));
+  // Spark's QueryExecutionErrors.invalidArrayIndexError, raised by
+  // array[index] for a negative or out-of-bounds index with ANSI mode enabled.
+  Status negativeIndexError(int64_t index, vector_size_t arraySize)
+      const override {
+    return invalidArrayIndexError(index, arraySize);
   }
 
   Status indexOutOfBoundsError(int64_t index, vector_size_t arraySize)
       const override {
-    if (threadSkipErrorDetails()) {
-      return Status::UserError();
-    }
-    return Base::indexOutOfBoundsError(index, arraySize)
-        .withErrorCode(std::string(spark_error_code::kInvalidArrayIndex));
+    return invalidArrayIndexError(index, arraySize);
   }
-
- private:
-  using Base = SubscriptImpl<!failOnError, !failOnError, !failOnError, false>;
 };
 } // namespace
 
