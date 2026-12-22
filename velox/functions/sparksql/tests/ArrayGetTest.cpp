@@ -112,11 +112,8 @@ TEST_F(ArrayGetTest, getArrayItem) {
       "Array subscript index out of bounds, Index: 5 Array size: 3");
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, -1)), std::nullopt);
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, 3)), std::nullopt);
-}
 
-TEST_F(ArrayGetTest, getArrayItemNonConstantIndex) {
-  queryCtx_->testingOverrideConfigUnsafe(
-      {{SparkQueryConfig::qualify(SparkQueryConfig::kAnsiEnabled), "true"}});
+  // Non-constant index.
   auto input = makeRowVector({
       makeArrayVector<int32_t>({{1, 2, 3}, {1, 2}, {1}}),
       makeFlatVector<int32_t>({0, 1, -2}),
