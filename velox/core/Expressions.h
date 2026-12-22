@@ -219,11 +219,7 @@ class CallTypedExpr : public ITypedExpr {
       std::vector<TypedExprPtr> inputs,
       std::string name,
       std::string tag = {})
-      : ITypedExpr{
-            ExprKind::kCall,
-            std::move(type),
-            std::move(inputs),
-            std::move(tag)},
+      : ITypedExpr{ExprKind::kCall, std::move(type), std::move(inputs), std::move(tag)},
         name_(std::move(name)) {}
 
   /// @param type Return type.
@@ -311,11 +307,7 @@ class FieldAccessTypedExpr : public ITypedExpr {
       TypedExprPtr input,
       std::string name,
       std::string tag = {})
-      : ITypedExpr{
-            ExprKind::kFieldAccess,
-            std::move(type),
-            {std::move(input)},
-            std::move(tag)},
+      : ITypedExpr{ExprKind::kFieldAccess, std::move(type), {std::move(input)}, std::move(tag)},
         name_(std::move(name)),
         isInputColumn_(inputs()[0]->isInputKind()) {}
 
@@ -387,11 +379,7 @@ class DereferenceTypedExpr : public ITypedExpr {
       TypedExprPtr input,
       uint32_t index,
       std::string tag = {})
-      : ITypedExpr{
-            ExprKind::kDereference,
-            std::move(type),
-            {std::move(input)},
-            std::move(tag)},
+      : ITypedExpr{ExprKind::kDereference, std::move(type), {std::move(input)}, std::move(tag)},
         index_(index) {
     // Make sure this isn't being used to access a top level column.
     VELOX_USER_CHECK(

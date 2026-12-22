@@ -857,11 +857,7 @@ NullIfTypedExpr::NullIfTypedExpr(
     TypedExprPtr comparand,
     TypePtr commonType,
     std::string tag)
-    : ITypedExpr{
-          ExprKind::kNullIf,
-          value->type(),
-          {std::move(value), std::move(comparand)},
-          std::move(tag)},
+    : ITypedExpr{ExprKind::kNullIf, value->type(), {std::move(value), std::move(comparand)}, std::move(tag)},
       commonType_(std::move(commonType)) {}
 
 TypedExprPtr NullIfTypedExpr::rewriteInputNames(

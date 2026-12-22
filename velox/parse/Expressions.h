@@ -56,11 +56,7 @@ class FieldAccessExpr : public IExpr {
       std::optional<std::string> alias,
       std::vector<ExprPtr> inputs,
       std::string tag = {})
-      : IExpr{
-            IExpr::Kind::kFieldAccess,
-            std::move(inputs),
-            std::move(alias),
-            std::move(tag)},
+      : IExpr{IExpr::Kind::kFieldAccess, std::move(inputs), std::move(alias), std::move(tag)},
         name_{std::move(name)} {
     VELOX_USER_CHECK_EQ(IExpr::inputs().size(), 1);
   }
@@ -69,11 +65,7 @@ class FieldAccessExpr : public IExpr {
       std::string name,
       std::optional<std::string> alias,
       std::string tag = {})
-      : IExpr{
-            IExpr::Kind::kFieldAccess,
-            {std::make_shared<const InputExpr>()},
-            std::move(alias),
-            std::move(tag)},
+      : IExpr{IExpr::Kind::kFieldAccess, {std::make_shared<const InputExpr>()}, std::move(alias), std::move(tag)},
         name_{std::move(name)} {}
 
   const std::string& name() const {
@@ -122,11 +114,7 @@ class CallExpr : public IExpr {
       std::vector<ExprPtr> inputs,
       std::optional<std::string> alias,
       std::string tag = {})
-      : IExpr{
-            IExpr::Kind::kCall,
-            std::move(inputs),
-            std::move(alias),
-            std::move(tag)},
+      : IExpr{IExpr::Kind::kCall, std::move(inputs), std::move(alias), std::move(tag)},
         name_{std::move(name)} {
     VELOX_USER_CHECK(!name_.empty());
   }
