@@ -99,12 +99,12 @@ class DateTimeFunctionsTest : public SparkFunctionBaseTest {
     return evaluateOnce<Timestamp, T>("timestamp_seconds(c0)", seconds);
   }
 
-  // Spark raises DATETIME_OVERFLOW regardless of ANSI mode when 'values' in
-  // 'unit' since the epoch do not fit in BIGINT microseconds; TRY returns
-  // NULL.
+  // Asserts that 'functionName' raises DATETIME_OVERFLOW for each of 'values'
+  // with ANSI mode off and on, and that TRY returns NULL. 'unit' is the unit of
+  // 'values' in the expected error message.
   void assertTimestampOverflow(
-      const std::string& functionName,
-      const std::string& unit,
+      std::string_view functionName,
+      std::string_view unit,
       const std::vector<int64_t>& values) {
     const auto expr = fmt::format("{}(c0)", functionName);
     const auto tryExpr = fmt::format("try({})", expr);
