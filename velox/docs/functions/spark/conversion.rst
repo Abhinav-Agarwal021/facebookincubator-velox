@@ -32,7 +32,10 @@ Conversion Functions
       cast to an integral type also reports ``SPARK:CAST_OVERFLOW``.
 
     Other cast errors, e.g. a decimal overflow, keep the default error code,
-    ``INVALID_ARGUMENT``. ``try_cast`` and casts with ANSI mode disabled do not
+    ``INVALID_ARGUMENT``. So does a string to decimal cast of a string that
+    Spark may parse as a number although Velox does not, e.g. with non-ASCII
+    digits such as ``'１２３４'``, as Spark can report an out-of-range error
+    for it. ``try_cast`` and casts with ANSI mode disabled do not
     report these codes. Their results are documented in the sections below.
 
 .. spark:function:: try_cast(value AS type) -> type

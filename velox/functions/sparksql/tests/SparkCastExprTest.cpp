@@ -23,6 +23,7 @@
 #include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/SparkQueryConfig.h"
 #include "velox/functions/sparksql/registration/Register.h"
+#include "velox/functions/sparksql/specialforms/SparkCastHooks.h"
 #include "velox/functions/sparksql/types/CalendarInterval.h"
 #include "velox/functions/sparksql/types/CalendarIntervalRegistration.h"
 #include "velox/parse/TypeResolver.h"
@@ -2627,6 +2628,10 @@ TEST_F(SparkCastExprTest, ansiErrorCodes) {
            {"24:00:00", TIME_MICRO_UTC()},
            {"0.0444a", DECIMAL(38, 0)},
            {"1e", DECIMAL(10, 2)},
+           {"1a", DECIMAL(3, 0)},
+           {"1 2", DECIMAL(10, 0)},
+           {"café", DECIMAL(10, 0)},
+           {"１２a", DECIMAL(10, 0)},
        }) {
     testAnsiErrorCode(
         makeFlatVector<std::string>({value}),
@@ -2723,6 +2728,87 @@ TEST_F(SparkCastExprTest, ansiErrorCodes) {
       DECIMAL(5, 2),
       kDefaultCode,
       "to DECIMAL(5, 2)");
+
+  // Spark parses strings to decimals with java.math.BigDecimal, which accepts
+  // non-ASCII decimal digits, after String.trim(), which removes all control
+  // characters. Spark can parse these strings and then fail on the precision,
+  // e.g. '１２３４' to DECIMAL(3, 0) with NUMERIC_VALUE_OUT_OF_RANGE, so they
+  // keep the default code.
+  for (const auto& value : std::vector<std::string>{
+           "１２３４",
+           "1２３4",
+           "\x01"
+           "1234",
+           "1234\x1b",
+       }) {
+    testAnsiErrorCode(
+        makeFlatVector<std::string>({value}),
+        DECIMAL(3, 0),
+        kDefaultCode,
+        "Value is not a number.");
+  }
+}
+
+TEST_F(SparkCastExprTest, tryAnsiCastError) {
+  // Counts the Velox exceptions created on this thread, as each one reads the
+  // essential exception contexts.
+  int numExceptions{0};
+  ExceptionContextSetter countExceptions(
+      {.messageFunc =
+           [](VeloxException::Type /*exceptionType*/, void* arg) {
+             ++*static_cast<int*>(arg);
+             return std::string();
+           },
+       .arg = &numExceptions,
+       .isEssential = true});
+
+  setAnsiSupport(true);
+  for (const auto& [input, toType] : std::vector<std::pair<VectorPtr, TypePtr>>{
+           {makeFlatVector<int64_t>({456, -1'000}, DECIMAL(6, 0)), TINYINT()},
+           {makeFlatVector<std::string>({"1a", "１２３４"}), DECIMAL(3, 0)},
+           {makeFlatVector<double>({1e10, -1e10}), DECIMAL(5, 2)},
+       }) {
+    SCOPED_TRACE(
+        fmt::format("{} to {}", input->type()->toString(), toType->toString()));
+    numExceptions = 0;
+    VELOX_ASSERT_USER_THROW(evaluateCast("cast", toType, input), "Cannot cast");
+    EXPECT_GT(numExceptions, 0);
+
+    // TRY discards the errors, so the cast creates no exception for them.
+    numExceptions = 0;
+    auto tryCast = std::make_shared<const core::CallTypedExpr>(
+        toType,
+        "try",
+        std::make_shared<const core::CallTypedExpr>(
+            toType,
+            "cast",
+            std::make_shared<const core::FieldAccessTypedExpr>(
+                input->type(), "c0")));
+    assertEqualVectors(
+        makeNullConstant(toType, input->size()),
+        evaluate(tryCast, makeRowVector({input})));
+    EXPECT_EQ(numExceptions, 0);
+  }
+}
+
+TEST_F(SparkCastExprTest, skipErrorDetails) {
+  // Failed casts of floating-point values to TIMESTAMP build no message or
+  // error code when error details are skipped, e.g. under try_cast and TRY.
+  ScopedThreadSkipErrorDetails skipErrorDetails(true);
+  const functions::sparksql::SparkCastHooks hooks(
+      queryCtx_->queryConfig(), functions::sparksql::SparkCastMode::kAnsi);
+  for (const auto value :
+       {std::numeric_limits<double>::quiet_NaN(),
+        std::numeric_limits<double>::infinity(),
+        std::numeric_limits<double>::max(),
+        std::numeric_limits<double>::lowest()}) {
+    SCOPED_TRACE(fmt::format("{}", value));
+    const auto result = hooks.castDoubleToTimestamp(value);
+    ASSERT_TRUE(result.hasError());
+    EXPECT_TRUE(result.error().isUserError());
+    EXPECT_EQ(result.error().message(), "");
+    EXPECT_EQ(result.error().errorCode(), "");
+  }
 }
 
 } // namespace

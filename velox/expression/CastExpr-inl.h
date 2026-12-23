@@ -408,6 +408,8 @@ void CastExpr::applyFloatingPointToDecimalCastKernel(
     } else {
       if (setNullInResultAtError()) {
         result->setNull(row, true);
+      } else if (!context.captureErrorDetails()) {
+        context.setStatus(row, Status::UserError());
       } else {
         context.setVeloxExceptionError(
             row,
@@ -445,6 +447,8 @@ void CastExpr::applyVarcharToDecimalCastKernel(
     } else {
       if (setNullInResultAtError()) {
         result->setNull(row, true);
+      } else if (!context.captureErrorDetails()) {
+        context.setStatus(row, Status::UserError());
       } else {
         context.setVeloxExceptionError(
             row,
@@ -578,6 +582,8 @@ VectorPtr CastExpr::applyDecimalToIntegralCast(
           integralPart < std::numeric_limits<To>::min()) {
         if (setNullInResultAtError()) {
           result->setNull(row, true);
+        } else if (!context.captureErrorDetails()) {
+          context.setStatus(row, Status::UserError());
         } else {
           context.setVeloxExceptionError(
               row,

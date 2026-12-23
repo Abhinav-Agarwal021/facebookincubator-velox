@@ -279,6 +279,44 @@ Status parseHugeInt(const DecimalComponents& decimalComponents, int128_t& out) {
   }
   return Status::OK();
 }
+
+// Returns true if 's', which is not a number for parseDecimalComponents(), may
+// be one for java.math.BigDecimal after String.trim(), as Spark parses
+// decimals. String.trim() removes all leading and trailing characters up to
+// U+0020, including control characters, and BigDecimal accepts non-ASCII
+// decimal digits, e.g. full-width digits. A string with non-ASCII characters
+// is treated as a possible number unless it has an ASCII character that cannot
+// be part of a number.
+bool mayBeNumberForBigDecimal(std::string_view s) {
+  auto trimmedByJava = [](char c) {
+    return static_cast<unsigned char>(c) <= ' ';
+  };
+  while (!s.empty() && trimmedByJava(s.front())) {
+    s.remove_prefix(1);
+  }
+  while (!s.empty() && trimmedByJava(s.back())) {
+    s.remove_suffix(1);
+  }
+  if (s.empty()) {
+    return false;
+  }
+  bool hasNonAscii = false;
+  for (const char c : s) {
+    if (static_cast<unsigned char>(c) >= 0x80) {
+      hasNonAscii = true;
+    } else if (
+        !std::isdigit(c) && c != '+' && c != '-' && c != '.' && c != 'e' &&
+        c != 'E') {
+      return false;
+    }
+  }
+  if (hasNonAscii) {
+    return true;
+  }
+  DecimalComponents components;
+  return parseDecimalComponents(s.data(), s.size(), components).ok();
+}
+
 } // namespace
 
 Status DecimalUtil::parseStringToDecimalComponents(
@@ -291,8 +329,15 @@ Status DecimalUtil::parseStringToDecimalComponents(
   if (auto status =
           parseDecimalComponents(s.data(), s.size(), decimalComponents);
       !status.ok()) {
-    return Status::UserError("Value is not a number. " + status.message())
-        .withErrorCode(std::string(kNotANumberErrorCode));
+    if (threadSkipErrorDetails()) {
+      return Status::UserError();
+    }
+    auto error =
+        Status::UserError("Value is not a number. " + status.message());
+    if (mayBeNumberForBigDecimal(std::string_view(s.data(), s.size()))) {
+      return error;
+    }
+    return std::move(error).withErrorCode(std::string(kNotANumberErrorCode));
   }
 
   // Count number of significant digits (without leading zeros).

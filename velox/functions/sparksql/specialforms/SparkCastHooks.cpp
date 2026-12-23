@@ -103,6 +103,9 @@ Expected<Timestamp> SparkCastHooks::castNumberToTimestamp(
     if (allowOverflow) {
       return Timestamp::fromMicrosNoError(std::numeric_limits<int64_t>::max());
     }
+    if (threadSkipErrorDetails()) {
+      return folly::makeUnexpected(Status::UserError());
+    }
     return folly::makeUnexpected(
         Status::UserError(
             "The value cannot be cast to TIMESTAMP due to an overflow.")
@@ -112,6 +115,9 @@ Expected<Timestamp> SparkCastHooks::castNumberToTimestamp(
   if (micros < kMinTimestampMicros) {
     if (allowOverflow) {
       return Timestamp::fromMicrosNoError(std::numeric_limits<int64_t>::min());
+    }
+    if (threadSkipErrorDetails()) {
+      return folly::makeUnexpected(Status::UserError());
     }
     return folly::makeUnexpected(
         Status::UserError(
@@ -149,6 +155,9 @@ Expected<std::optional<Timestamp>> SparkCastHooks::castDoubleToTimestamp(
   }
 
   if (std::isnan(value) || std::isinf(value)) [[unlikely]] {
+    if (threadSkipErrorDetails()) {
+      return folly::makeUnexpected(Status::UserError());
+    }
     return folly::makeUnexpected(
         Status::UserError(
             "The value cannot be cast to TIMESTAMP because it is malformed.")

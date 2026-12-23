@@ -871,6 +871,54 @@ TEST(DecimalTest, castFromStringError) {
       DecimalUtil::kNotANumberErrorCode);
   EXPECT_EQ(castFromString<int128_t>("1.23e67", 38, 0).errorCode(), "");
   EXPECT_EQ(castFromString<int64_t>("1e1", 5, 5).errorCode(), "");
+  EXPECT_EQ(
+      castFromString<int64_t>(
+          "1\x01"
+          "2",
+          10,
+          0)
+          .errorCode(),
+      DecimalUtil::kNotANumberErrorCode);
+  // Not numbers for java.math.BigDecimal after String.trim() either.
+  for (const auto& input : std::vector<std::string>{
+           "café",
+           "１２a",
+           "\x01",
+           "\x01"
+           "1a",
+           "1e\x01",
+       }) {
+    SCOPED_TRACE(input);
+    EXPECT_EQ(
+        castFromString<int64_t>(input, 10, 0).errorCode(),
+        DecimalUtil::kNotANumberErrorCode);
+  }
+
+  // java.math.BigDecimal accepts non-ASCII decimal digits, and String.trim()
+  // removes leading and trailing control characters, so these strings may be
+  // numbers there and have no error code.
+  for (const auto& input : std::vector<std::string>{
+           "１２３４",
+           "1２",
+           "\x01"
+           "1",
+           "1\x1b",
+       }) {
+    SCOPED_TRACE(input);
+    const auto status = castFromString<int64_t>(input, 10, 0);
+    EXPECT_TRUE(status.isUserError());
+    EXPECT_TRUE(status.message().starts_with("Value is not a number."));
+    EXPECT_EQ(status.errorCode(), "");
+  }
+
+  // No message or error code is built when error details are skipped.
+  {
+    ScopedThreadSkipErrorDetails skipErrorDetails(true);
+    const auto status = castFromString<int64_t>("1a", 10, 0);
+    EXPECT_TRUE(status.isUserError());
+    EXPECT_EQ(status.message(), "");
+    EXPECT_EQ(status.errorCode(), "");
+  }
 
   // Exponent > LongDecimalType::kMaxPrecision.
   testCastFromString<int128_t>("1.23e67", 38, 0, "Value too large.");
