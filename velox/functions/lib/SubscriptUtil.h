@@ -471,20 +471,20 @@ class SubscriptImpl : public exec::Subscript {
   }
 
  protected:
-  /// Returns the error for a negative 'index' of an array of 'arraySize'
-  /// elements when negative indices are not allowed. 'index' is the index
-  /// passed to the function. Subclasses override the error methods to report
-  /// dialect-specific errors, e.g. with an error code. They are called only for
-  /// invalid indices.
+  // Returns the error for a negative 'index' of an array of 'arraySize'
+  // elements when negative indices are not allowed. 'index' is the index
+  // passed to the function. Subclasses override the error methods to report
+  // dialect-specific errors, e.g. with an error code. They are called only for
+  // invalid indices.
   virtual Status negativeIndexError(int64_t index, vector_size_t /*arraySize*/)
       const {
     return Status::UserError(
         "Array subscript index cannot be negative, Index: {}", index);
   }
 
-  /// Returns the error for an 'index' out of the bounds of an array of
-  /// 'arraySize' elements when out of bound accesses are not allowed. 'index'
-  /// is the index passed to the function.
+  // Returns the error for an 'index' out of the bounds of an array of
+  // 'arraySize' elements when out of bound accesses are not allowed. 'index'
+  // is the index passed to the function.
   virtual Status indexOutOfBoundsError(int64_t index, vector_size_t arraySize)
       const {
     return Status::UserError(

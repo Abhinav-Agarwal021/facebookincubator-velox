@@ -299,7 +299,7 @@ Array Functions
     Returns an element of the array at the specified 0-based ``index``.
     ``index`` must be of an integral type. Corresponds to Spark's
     ``array[index]``: when ``index`` is negative or points outside of the array
-    boundaries, returns NULL, or throws Spark's error with the error code
+    boundaries, returns NULL, or throws an error with the error code
     ``SPARK:INVALID_ARRAY_INDEX`` if Spark ANSI mode is enabled
     (``spark.ansi_enabled``). The error message includes the index and the
     array size, e.g. "The index 3 is out of bounds. The array has 3
