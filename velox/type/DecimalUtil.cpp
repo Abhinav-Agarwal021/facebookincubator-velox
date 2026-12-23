@@ -302,8 +302,10 @@ int32_t decimalDigitValue(utf8proc_int32_t codePoint) {
 // be one for java.math.BigDecimal after String.trim(), as Spark parses
 // decimals. String.trim() removes all leading and trailing characters up to
 // U+0020, including control characters, and BigDecimal accepts non-ASCII
-// decimal digits, e.g. full-width digits. Replaces each non-ASCII decimal
-// digit with its ASCII digit and checks the syntax of the result.
+// decimal digits, e.g. full-width digits. BigDecimal reads one UTF-16 char at a
+// time, so decimal digits outside the Basic Multilingual Plane, e.g. U+1D7CF,
+// are not digits there. Replaces each non-ASCII decimal digit with its ASCII
+// digit and checks the syntax of the result.
 bool mayBeNumberForBigDecimal(std::string_view s) {
   auto trimmedByJava = [](char c) {
     return static_cast<unsigned char>(c) <= ' ';
@@ -330,6 +332,9 @@ bool mayBeNumberForBigDecimal(std::string_view s) {
     if (codePoint < 0x80) {
       ascii.push_back(static_cast<char>(codePoint));
       continue;
+    }
+    if (codePoint > 0xFFFF) {
+      return false;
     }
     const auto digit = decimalDigitValue(codePoint);
     if (digit < 0) {

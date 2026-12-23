@@ -885,6 +885,7 @@ TEST(DecimalTest, castFromStringError) {
            "１２a",
            "１２é",
            "１e+",
+           "\U0001D7CF",
            "\x01",
            "\x01"
            "1a",
