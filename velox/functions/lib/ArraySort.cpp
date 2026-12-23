@@ -564,8 +564,8 @@ core::TypedExprPtr rewriteArraySortCall(
         std::vector<core::TypedExprPtr>{
             call->inputs()[0],
             std::make_shared<core::LambdaTypedExpr>(
-                ROW({lambda->signature()->nameOf(0)},
-                    {lambda->signature()->childAt(0)}),
+                ROW(lambda->signature()->nameOf(0),
+                    lambda->signature()->childAt(0)),
                 comparison->expr,
                 lambda->tag())},
         name,

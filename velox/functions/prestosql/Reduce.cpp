@@ -327,7 +327,7 @@ core::TypedExprPtr toArraySum(
   // The expressions that replace 'reduce' take its tag.
   const auto& tag = reduce.tag();
   auto lambda = std::make_shared<core::LambdaTypedExpr>(
-      ROW({inputArgs->nameOf(1)}, {inputArgs->childAt(1)}), expr, tag);
+      ROW(inputArgs->nameOf(1), inputArgs->childAt(1)), expr, tag);
   auto transform = std::make_shared<core::CallTypedExpr>(
       ARRAY(expr->type()),
       std::vector<core::TypedExprPtr>{reduce.inputs()[0], lambda},

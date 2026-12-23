@@ -40,7 +40,7 @@ struct ParseOptions {
   bool correctWindowFrameDefault = false;
 
   /// When true, sets the tag of each function call, operator and column
-  /// reference to its 0-based character offset in the SQL text, for example
+  /// reference to its 0-based byte offset in the SQL text, for example
   /// "2" for '+' in "a + b". Errors raised while evaluating the expression
   /// report the tag in ExpressionExceptionProperties::tag. DuckDB records no
   /// offset for constants, casts, AND, OR, CASE, IS NULL and lambdas, so these

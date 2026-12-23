@@ -263,13 +263,13 @@ TEST_F(TypedExprSerDeTest, tag) {
       std::make_shared<ConstantTypedExpr>(BIGINT(), Variant(1LL), "constant"),
       std::make_shared<FieldAccessTypedExpr>(VARCHAR(), "a", "field"),
       std::make_shared<DereferenceTypedExpr>(
-          BIGINT(), makeFieldExpr(ROW({"x"}, {BIGINT()}), "r"), 0, "deref"),
+          BIGINT(), makeFieldExpr(ROW("x", BIGINT()), "r"), 0, "deref"),
       std::make_shared<ConcatTypedExpr>(
           std::vector<std::string>{"x"},
           std::vector<TypedExprPtr>{a},
           "concat"),
       std::make_shared<LambdaTypedExpr>(
-          ROW({"x"}, {BIGINT()}), makeFieldExpr(BIGINT(), "x"), "lambda"),
+          ROW("x", BIGINT()), makeFieldExpr(BIGINT(), "x"), "lambda"),
       std::make_shared<NullIfTypedExpr>(a, a, VARCHAR(), "nullif"),
   };
   for (const auto& expr : tagged) {

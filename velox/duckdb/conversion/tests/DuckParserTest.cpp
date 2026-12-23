@@ -59,7 +59,7 @@ std::string toTaggedString(const core::ExprPtr& expr) {
     return name;
   }
   name += "(";
-  for (auto i = 0; i < inputs.size(); ++i) {
+  for (size_t i = 0; i < inputs.size(); ++i) {
     name += (i > 0 ? "," : "") + toTaggedString(inputs[i]);
   }
   return name + ")";
