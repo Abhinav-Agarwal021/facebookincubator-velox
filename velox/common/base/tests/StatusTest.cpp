@@ -289,6 +289,33 @@ TEST(StatusTest, statusMacros) {
       Status::UserError("").withFailingExpression("status != nullptr"));
 }
 
+Status returnMacroBracesInMessage() {
+  VELOX_USER_RETURN(2 > 1, "Unmatched {");
+  return Status::OK();
+}
+
+Status returnMacroBracesInArgument(const std::string& input) {
+  VELOX_USER_RETURN_NE(input, "x", "Invalid input: {}", input);
+  return Status::OK();
+}
+
+TEST(StatusTest, statusMacrosBraces) {
+  // The message is formatted only once, so braces in it or in its arguments
+  // are kept as is.
+  auto status = returnMacroBracesInMessage();
+  ASSERT_EQ(StatusCode::kUserError, status.code());
+  ASSERT_EQ("Unmatched {", status.message());
+  ASSERT_EQ("2 > 1", status.failingExpression());
+
+  status = returnMacroBracesInArgument("{}");
+  ASSERT_EQ(StatusCode::kUserError, status.code());
+  ASSERT_EQ("({} vs. x) Invalid input: {}", status.message());
+  ASSERT_EQ("input != \"x\"", status.failingExpression());
+
+  status = returnMacroBracesInArgument("{0} }{");
+  ASSERT_EQ("({0} }{ vs. x) Invalid input: {0} }{", status.message());
+}
+
 TEST(StatusTest, statusMacrosSkipDetails) {
   ScopedThreadSkipErrorDetails skipErrorDetails(true);
   ASSERT_EQ(returnMacroCheck(), Status::UserError());
