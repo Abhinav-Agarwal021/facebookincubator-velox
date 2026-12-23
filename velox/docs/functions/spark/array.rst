@@ -301,9 +301,9 @@ Array Functions
     ``array[index]``: when ``index`` is negative or points outside of the array
     boundaries, returns NULL, or throws an error with the error code
     ``SPARK:INVALID_ARRAY_INDEX`` if Spark ANSI mode is enabled
-    (``spark.ansi_enabled``). The error message includes the index and the
-    array size, e.g. "The index 3 is out of bounds. The array has 3
-    elements.". Spark's ``get(array, index)`` never throws and
+    (``spark.ansi_enabled``). The error message ends with the index and the
+    array size, e.g. "Array subscript index out of bounds, Index: 3 Array
+    size: 3". Spark's ``get(array, index)`` never throws and
     corresponds to :spark:func:`get`. ::
 
         SELECT get_array_item(array(1, 2, 3), 0); -- 1

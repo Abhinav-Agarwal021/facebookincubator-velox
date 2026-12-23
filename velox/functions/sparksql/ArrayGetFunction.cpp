@@ -23,14 +23,15 @@ namespace facebook::velox::functions::sparksql {
 
 namespace {
 
-// Returns Spark's QueryExecutionErrors.invalidArrayIndexError. Under TRY the
-// error details are skipped, so no message or code is built.
+// Returns a user error with the error code SPARK:INVALID_ARRAY_INDEX and a
+// message that ends with the index and the array size. Under TRY the error
+// details are skipped, so no message or code is built.
 Status invalidArrayIndexError(int64_t index, vector_size_t arraySize) {
   if (threadSkipErrorDetails()) {
     return Status::UserError();
   }
   return Status::UserError(
-             "The index {} is out of bounds. The array has {} elements.",
+             "Array subscript index out of bounds, Index: {} Array size: {}",
              index,
              arraySize)
       .withErrorCode(std::string(spark_error_code::kInvalidArrayIndex));
@@ -71,8 +72,8 @@ class ArrayGetFunction : public SubscriptImpl<
   }
 
  protected:
-  // Spark's QueryExecutionErrors.invalidArrayIndexError, raised by
-  // array[index] for a negative or out-of-bounds index with ANSI mode enabled.
+  // Both return a user error with the error code SPARK:INVALID_ARRAY_INDEX for
+  // a negative or out-of-bounds index. Used only when ANSI mode is enabled.
   Status negativeIndexError(int64_t index, vector_size_t arraySize)
       const override {
     return invalidArrayIndexError(index, arraySize);
