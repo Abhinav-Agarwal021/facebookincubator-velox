@@ -79,7 +79,28 @@ int main(int argc, char** argv) {
       // from_unixtime throws VeloxRuntimeError when the timestamp is out of the
       // supported range.
       "from_unixtime",
-      "size",
+      // Aliases run the same code as the functions they alias.
+      "cardinality",
+      "ceiling",
+      "char",
+      "char_length",
+      "character_length",
+      "date_diff",
+      "dateadd",
+      "getbit",
+      "lcase",
+      "len",
+      "mod",
+      "negative",
+      "position",
+      "pow",
+      "reduce",
+      "regexp",
+      "regexp_like",
+      "sha",
+      "signum",
+      "substr",
+      "ucase",
   };
 
   // Required by spark_partition_id function.

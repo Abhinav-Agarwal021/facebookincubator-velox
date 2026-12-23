@@ -25,12 +25,14 @@
 
 #include "velox/buffer/Buffer.h"
 #include "velox/common/file/File.h"
+#include "velox/dwio/common/DirectBufferedInput.h"
 #include "velox/dwio/common/InputStream.h"
 #include "velox/dwio/common/Reader.h"
 #include "velox/dwio/nimble/common/SchemaSerialization.h"
 #include "velox/dwio/nimble/common/SchemaUtils.h"
 #include "velox/dwio/nimble/encodings/SharedDictionaryEncoding.h"
 #include "velox/dwio/nimble/tablet/Constants.h"
+#include "velox/functions/lib/string/StringImpl.h"
 
 namespace facebook::nimble {
 
@@ -214,11 +216,45 @@ TypePtr renameColumnsByFieldId(
       fileName);
 }
 
+// Returns 'type' with the field names of every ROW in it in lowercase, as the
+// DWRF reader reads file column names when ReaderOptions asks for it. Map keys
+// are data, not names, so they keep their case.
+TypePtr lowerCaseFieldNames(const TypePtr& type) {
+  switch (type->kind()) {
+    case TypeKind::ROW: {
+      const auto& rowType = type->asRow();
+      std::vector<std::string> names;
+      std::vector<TypePtr> children;
+      names.reserve(rowType.size());
+      children.reserve(rowType.size());
+      for (column_index_t i = 0; i < rowType.size(); ++i) {
+        names.push_back(
+            functions::stringImpl::utf8StrToLowerCopy(rowType.nameOf(i)));
+        children.push_back(lowerCaseFieldNames(rowType.childAt(i)));
+      }
+      return ROW(std::move(names), std::move(children));
+    }
+    case TypeKind::ARRAY:
+      return ARRAY(lowerCaseFieldNames(type->childAt(0)));
+    case TypeKind::MAP:
+      return MAP(
+          lowerCaseFieldNames(type->childAt(0)),
+          lowerCaseFieldNames(type->childAt(1)));
+    default:
+      return type;
+  }
+}
+
 TypePtr getFileSchema(
     const Type& nimbleSchema,
-    const TypePtr& fileSchema,
+    const TypePtr& convertedSchema,
     std::string_view fileName,
     const dwio::common::ReaderOptions& options) {
+  // Lowercases before renaming by position or field ID, as the DWRF reader
+  // does.
+  const auto fileSchema = options.fileColumnNamesReadAsLowerCase()
+      ? lowerCaseFieldNames(convertedSchema)
+      : convertedSchema;
   if (options.columnMappingMode() == dwio::common::ColumnMappingMode::kName ||
       !options.fileSchema()) {
     return fileSchema;
@@ -232,16 +268,25 @@ TypePtr getFileSchema(
 }
 
 // Reads a small file fully in one storage round trip and returns a
-// BufferedInput backed by an owning in-memory ReadFile, so footer and stripe
-// reads are served from memory. Returns the original input unchanged when the
-// file is empty, over the threshold, or an AsyncDataCache is present.
+// BufferedInput that serves footer and stripe reads from memory. Returns the
+// original input unchanged when the file is empty, over the threshold,
+// already preloaded, or an AsyncDataCache is present.
+//
+// A DirectBufferedInput with zero-copy IOBuf reads preloads itself and keeps
+// the file's IOBufs. Other inputs are replaced by an owning in-memory ReadFile.
 std::unique_ptr<velox::dwio::common::BufferedInput> maybePreloadInput(
     std::unique_ptr<velox::dwio::common::BufferedInput> input,
     const velox::dwio::common::ReaderOptions& options) {
   const auto readFile = input->getReadFile();
   const auto fileSize = readFile->size();
   if (fileSize == 0 || fileSize > options.filePreloadThreshold() ||
-      options.cache() != nullptr) {
+      options.cache() != nullptr || input->preloaded()) {
+    return input;
+  }
+  if (auto* direct =
+          dynamic_cast<velox::dwio::common::DirectBufferedInput*>(input.get());
+      direct != nullptr && direct->zeroCopyIOBufReads()) {
+    direct->preload();
     return input;
   }
   auto buffer = velox::AlignedBuffer::allocateExact<char>(
@@ -264,6 +309,20 @@ std::unique_ptr<velox::dwio::common::BufferedInput> maybePreloadInput(
       std::make_shared<velox::InMemoryReadFile>(std::move(buffer)),
       velox::FileIoContext{.pool = &options.memoryPool()});
 }
+
+// Returns the file the tablet reads its metadata from: the preloaded bytes when
+// 'input' kept them, else the input's file.
+std::shared_ptr<ReadFile> tabletReadFile(
+    const velox::dwio::common::BufferedInput& input) {
+  if (const auto* direct =
+          dynamic_cast<const velox::dwio::common::DirectBufferedInput*>(
+              &input)) {
+    if (auto preloaded = direct->preloadedReadFile()) {
+      return preloaded;
+    }
+  }
+  return input.getReadFile();
+}
 } // namespace
 
 std::shared_ptr<ReaderBase> ReaderBase::create(
@@ -277,7 +336,7 @@ std::shared_ptr<ReaderBase> ReaderBase::create(
   tabletOptions.fileIoContext = input->getInputStream()->fileIoContext();
 
   auto tablet = TabletReader::create(
-      input->getReadFile(), &options.memoryPool(), tabletOptions);
+      tabletReadFile(*input), &options.memoryPool(), tabletOptions);
 
   auto* pool = &options.memoryPool();
   const auto& randomSkip = options.randomSkip();
