@@ -131,11 +131,9 @@ class QueryConfig {
   /// If true, operations that render a TIMESTAMP WITH TIME ZONE ignore the
   /// stored time zone label and use the session time zone, so values that
   /// compare equal produce equal results. If false, they use each value's
-  /// stored time zone label. The timezone_hour and timezone_minute functions
-  /// always report the offset stored in the value. When
-  /// adjust_timestamp_to_session_timezone is false, casts to TIMESTAMP use the
-  /// session zone when this property is true and the stored zone when it is
-  /// false.
+  /// stored time zone label. When adjust_timestamp_to_session_timezone is
+  /// false, casts to TIMESTAMP use the session zone when this property is true
+  /// and the stored zone when it is false.
   VELOX_QUERY_CONFIG_PROPERTY(
       kIgnoreTimeZoneLabel,
       "ignore_time_zone_label",
@@ -1119,6 +1117,19 @@ class QueryConfig {
       uint32_t,
       16,
       "Maximum bytes stored in prefix-sort buffer for a string key.")
+
+  /// Rollout switch enabling variable-length KeyEncoder prefix packing in
+  /// prefix-sort instead of fixed-width per-key slots. When enabled, keys
+  /// following a string key are also normalized and string keys are bounded by
+  /// prefixsort_normalized_key_max_bytes rather than
+  /// prefixsort_max_string_prefix_length.
+  VELOX_QUERY_CONFIG(
+      kPrefixSortPackedPrefixEnabled,
+      prefixSortPackedPrefixEnabled,
+      "prefixsort_packed_prefix_enabled",
+      bool,
+      false,
+      "Rollout switch enabling variable-length KeyEncoder packed prefix-sort mode (keys after strings also normalize; strings are bounded by prefixsort_normalized_key_max_bytes instead of prefixsort_max_string_prefix_length).")
 
   /// Enable query tracing flag.
   VELOX_QUERY_CONFIG(
