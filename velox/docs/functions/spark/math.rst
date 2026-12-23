@@ -184,6 +184,14 @@ inputs differ depends on the C library and the JDK version. Differences were see
     A typed NULL scale returns NULL without evaluating the runtime decimal
     child; its result type uses scale zero.
 
+    .. note::
+
+        `SPARK-60202 <https://issues.apache.org/jira/browse/SPARK-60202>`_
+        (open) proposes that scaled ``ceil`` and ``floor`` return NULL on
+        result overflow when ANSI mode is disabled and raise an error
+        otherwise, including for decimal inputs. This function will be
+        updated if that change is merged.
+
     **Result type rules:**
 
     The result type is determined by the input type ``DECIMAL(p, s)`` and
