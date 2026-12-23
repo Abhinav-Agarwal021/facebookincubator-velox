@@ -883,6 +883,8 @@ TEST(DecimalTest, castFromStringError) {
   for (const auto& input : std::vector<std::string>{
            "café",
            "１２a",
+           "１２é",
+           "１e+",
            "\x01",
            "\x01"
            "1a",
@@ -900,6 +902,8 @@ TEST(DecimalTest, castFromStringError) {
   for (const auto& input : std::vector<std::string>{
            "１２３４",
            "1２",
+           "١٢٣",
+           "１e２",
            "\x01"
            "1",
            "1\x1b",

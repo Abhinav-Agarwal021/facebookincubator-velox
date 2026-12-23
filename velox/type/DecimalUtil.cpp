@@ -15,6 +15,7 @@
  */
 
 #include "velox/type/DecimalUtil.h"
+#include "velox/external/utf8proc/utf8procImpl.h"
 #include "velox/type/HugeInt.h"
 
 namespace facebook::velox {
@@ -280,13 +281,29 @@ Status parseHugeInt(const DecimalComponents& decimalComponents, int128_t& out) {
   return Status::OK();
 }
 
+// Returns the value of 'codePoint' if it is a Unicode decimal digit, as
+// java.lang.Character.digit(codePoint, 10) does, or -1 otherwise. Unicode
+// encodes decimal digits in contiguous runs of ten, from zero to nine.
+int32_t decimalDigitValue(utf8proc_int32_t codePoint) {
+  auto isDecimalDigit = [](utf8proc_int32_t c) {
+    return utf8proc_category(c) == UTF8PROC_CATEGORY_ND;
+  };
+  if (!isDecimalDigit(codePoint)) {
+    return -1;
+  }
+  auto first = codePoint;
+  while (isDecimalDigit(first - 1)) {
+    --first;
+  }
+  return (codePoint - first) % 10;
+}
+
 // Returns true if 's', which is not a number for parseDecimalComponents(), may
 // be one for java.math.BigDecimal after String.trim(), as Spark parses
 // decimals. String.trim() removes all leading and trailing characters up to
 // U+0020, including control characters, and BigDecimal accepts non-ASCII
-// decimal digits, e.g. full-width digits. A string with non-ASCII characters
-// is treated as a possible number unless it has an ASCII character that cannot
-// be part of a number.
+// decimal digits, e.g. full-width digits. Replaces each non-ASCII decimal
+// digit with its ASCII digit and checks the syntax of the result.
 bool mayBeNumberForBigDecimal(std::string_view s) {
   auto trimmedByJava = [](char c) {
     return static_cast<unsigned char>(c) <= ' ';
@@ -297,24 +314,34 @@ bool mayBeNumberForBigDecimal(std::string_view s) {
   while (!s.empty() && trimmedByJava(s.back())) {
     s.remove_suffix(1);
   }
-  if (s.empty()) {
-    return false;
-  }
-  bool hasNonAscii = false;
-  for (const char c : s) {
-    if (static_cast<unsigned char>(c) >= 0x80) {
-      hasNonAscii = true;
-    } else if (
-        !std::isdigit(c) && c != '+' && c != '-' && c != '.' && c != 'e' &&
-        c != 'E') {
+  std::string ascii;
+  ascii.reserve(s.size());
+  size_t pos = 0;
+  while (pos < s.size()) {
+    utf8proc_int32_t codePoint;
+    const auto size = utf8proc_iterate(
+        reinterpret_cast<const utf8proc_uint8_t*>(s.data() + pos),
+        s.size() - pos,
+        &codePoint);
+    if (size <= 0) {
       return false;
     }
+    pos += size;
+    if (codePoint < 0x80) {
+      ascii.push_back(static_cast<char>(codePoint));
+      continue;
+    }
+    const auto digit = decimalDigitValue(codePoint);
+    if (digit < 0) {
+      return false;
+    }
+    ascii.push_back(static_cast<char>('0' + digit));
   }
-  if (hasNonAscii) {
-    return true;
+  if (ascii.empty()) {
+    return false;
   }
   DecimalComponents components;
-  return parseDecimalComponents(s.data(), s.size(), components).ok();
+  return parseDecimalComponents(ascii.data(), ascii.size(), components).ok();
 }
 
 } // namespace

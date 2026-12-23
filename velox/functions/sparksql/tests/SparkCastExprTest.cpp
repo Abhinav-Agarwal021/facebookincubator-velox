@@ -2632,6 +2632,8 @@ TEST_F(SparkCastExprTest, ansiErrorCodes) {
            {"1 2", DECIMAL(10, 0)},
            {"café", DECIMAL(10, 0)},
            {"１２a", DECIMAL(10, 0)},
+           {"１２é", DECIMAL(3, 0)},
+           {"１e+", DECIMAL(3, 0)},
        }) {
     testAnsiErrorCode(
         makeFlatVector<std::string>({value}),

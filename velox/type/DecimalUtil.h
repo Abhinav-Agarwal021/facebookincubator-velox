@@ -509,7 +509,8 @@ class DecimalUtil : public DecimalArithmetic {
   /// from a value that does not fit, which has no error code. A string that
   /// java.math.BigDecimal may parse after String.trim(), e.g. with non-ASCII
   /// digits or leading control characters, has no error code either. If
-  /// threadSkipErrorDetails() is set, the error has no message or code.
+  /// threadSkipErrorDetails() is set, the error for a string that is not a
+  /// number has no message or code.
   template <typename T>
   static Status castFromString(
       const StringView s,
