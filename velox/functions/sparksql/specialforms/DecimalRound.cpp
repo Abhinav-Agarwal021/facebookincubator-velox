@@ -181,7 +181,7 @@ class DecimalRoundFunction : public exec::VectorFunction {
     rows.applyToSelected([&](auto row) {
       const auto rounded =
           Policy::divide(input.valueAt<TInput>(row), factors_.divideFactor);
-      // Overflow raises an error regardless of ANSI mode, as in Spark 4.1.
+      // Overflow raises an error regardless of ANSI mode, as in Spark 4.3.
       // SPARK-60202 (apache/spark#59408, open) proposes that scaled ceil and
       // floor return NULL with ANSI off and raise an ANSI error otherwise,
       // including for decimal inputs. round is unchanged by that proposal.
