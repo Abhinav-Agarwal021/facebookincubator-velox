@@ -359,6 +359,16 @@ class CastExpr : public SpecialForm {
     return isTryCast() && (inTopLevel || hooks_->applyTryCastRecursively());
   }
 
+  // Throws a user error with 'message' and the error code that
+  // CastHooks::castErrorCode() returns for a failed cast from 'fromType' to
+  // 'toType', or INVALID_ARGUMENT if the code is empty. 'error' is the status
+  // of the failed conversion, or OK if there is none.
+  [[noreturn]] void throwCastError(
+      const TypePtr& fromType,
+      const TypePtr& toType,
+      std::string_view message,
+      const Status& error) const;
+
   /// Helper function to set error status or null in result based on cast
   /// policy. Centralizes error handling logic used across different cast
   /// operations.

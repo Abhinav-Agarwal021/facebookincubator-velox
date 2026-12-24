@@ -2788,6 +2788,17 @@ TEST_F(SparkCastExprTest, ansiErrorCodes) {
       kDefaultCode,
       "Cannot cast DOUBLE '10000000000' to DECIMAL(5, 2). Result cannot fit "
       "in the given precision 5.");
+  testAnsiErrorCode(
+      makeFlatVector<int32_t>({kMaxTimestampUtcDays + 1}, DATE()),
+      TIMESTAMP_UTC(),
+      kDefaultCode,
+      "Date value is out of range for TIMESTAMP_UTC.");
+  testAnsiErrorCode(
+      makeFlatVector<Timestamp>(
+          {Timestamp((kMaxTimestampUtcDays + 1) * 86'400, 0)}, TIMESTAMP_UTC()),
+      DATE(),
+      kDefaultCode,
+      "Date value is out of range for TIMESTAMP_UTC.");
 
   // Spark parses strings to decimals with java.math.BigDecimal, which accepts
   // non-ASCII decimal digits, after String.trim(), which removes all control

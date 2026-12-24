@@ -21,6 +21,8 @@
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/common/memory/Memory.h"
 #include "velox/common/testutil/OptionalEmpty.h"
+#include "velox/expression/PrestoCastHooks.h"
+#include "velox/expression/SpecialFormRegistry.h"
 #include "velox/expression/VectorFunction.h"
 #include "velox/functions/Macros.h"
 #include "velox/functions/Registerer.h"
@@ -1474,6 +1476,118 @@ TEST_F(CastExprTest, errorCode) {
       makeFlatVector<std::string>({"2015-13-01"}),
       "date",
       "Cannot cast VARCHAR '2015-13-01' to DATE.");
+}
+
+// Attaches kErrorCode to every cast error, so tests can check that a cast
+// error site calls CastHooks::castErrorCode().
+class ErrorCodeCastHooks : public exec::PrestoCastHooks {
+ public:
+  static constexpr std::string_view kErrorCode{"TEST:CAST_ERROR"};
+
+  explicit ErrorCodeCastHooks(const core::QueryConfig& config)
+      : PrestoCastHooks(config) {}
+
+  std::string_view castErrorCode(
+      const TypePtr& /*fromType*/,
+      const TypePtr& /*toType*/,
+      const Status& /*error*/) const override {
+    return kErrorCode;
+  }
+
+  // Throws for 'throw', so tests reach the handler of exceptions that this
+  // hook throws.
+  Expected<int32_t> castStringToDate(
+      const StringView& dateString) const override {
+    if (dateString == "throw") {
+      throw std::invalid_argument("Hook failed.");
+    }
+    return PrestoCastHooks::castStringToDate(dateString);
+  }
+
+  // Enables the TIMESTAMP_UTC casts with a range of 1'000 days, which fail
+  // outside the range when truncate() is true.
+  bool supportsTimestampUtc() const override {
+    return true;
+  }
+
+  bool isDateOverflowForTimestampUtc(int64_t days) const override {
+    return days > 1'000;
+  }
+
+  bool truncate() const override {
+    return true;
+  }
+};
+
+class ErrorCodeCastCallToSpecialForm : public exec::CastCallToSpecialForm {
+ public:
+  exec::ExprPtr constructSpecialForm(
+      const TypePtr& type,
+      std::vector<exec::ExprPtr>&& compiledChildren,
+      bool trackCpuUsage,
+      const core::QueryConfig& config) override {
+    return std::make_shared<exec::CastExpr>(
+        type,
+        std::move(compiledChildren[0]),
+        trackCpuUsage,
+        /*isTryCast=*/false,
+        std::make_shared<ErrorCodeCastHooks>(config));
+  }
+};
+
+TEST_F(CastExprTest, hookErrorCode) {
+  // Each cast error site attaches the code that CastHooks::castErrorCode()
+  // returns.
+  exec::registerFunctionCallToSpecialForm(
+      "error_code_cast", std::make_unique<ErrorCodeCastCallToSpecialForm>());
+  auto testErrorCode = [&](const VectorPtr& input,
+                           const TypePtr& toType,
+                           const std::string& error) {
+    SCOPED_TRACE(
+        fmt::format("{} to {}", input->toString(0), toType->toString()));
+    const auto cast = std::make_shared<core::CallTypedExpr>(
+        toType,
+        std::vector<core::TypedExprPtr>{
+            std::make_shared<core::FieldAccessTypedExpr>(input->type(), "c0")},
+        "error_code_cast");
+    VELOX_ASSERT_USER_THROW_CODE(
+        evaluate(cast, makeRowVector({input})),
+        ErrorCodeCastHooks::kErrorCode,
+        error);
+  };
+
+  testErrorCode(
+      makeFlatVector<int64_t>({12'345}, DECIMAL(5, 2)),
+      DECIMAL(3, 2),
+      "Cannot cast DECIMAL '123.45' to DECIMAL(3, 2)");
+  testErrorCode(
+      makeFlatVector<std::string>({"throw"}),
+      DATE(),
+      "Cannot cast VARCHAR 'throw' to DATE. Hook failed.");
+  testErrorCode(
+      makeFlatVector<int32_t>({1'001}, DATE()),
+      TIMESTAMP_UTC(),
+      "Cannot cast DATE '1972-09-28' to TIMESTAMP UTC. Date value is out of range for TIMESTAMP_UTC.");
+  testErrorCode(
+      makeFlatVector<Timestamp>(
+          {Timestamp(1'001 * 86'400, 0)}, TIMESTAMP_UTC()),
+      DATE(),
+      "Date value is out of range for TIMESTAMP_UTC.");
+
+  // A cast error under TRY counts as a silent throw.
+  const auto numThrows = threadNumVeloxThrow();
+  const auto tryCast = std::make_shared<core::CallTypedExpr>(
+      DATE(),
+      std::vector<core::TypedExprPtr>{std::make_shared<core::CallTypedExpr>(
+          DATE(),
+          std::vector<core::TypedExprPtr>{
+              std::make_shared<core::FieldAccessTypedExpr>(VARCHAR(), "c0")},
+          "error_code_cast")},
+      "try");
+  auto result = evaluate(
+      tryCast, makeRowVector({makeFlatVector<std::string>({"throw"})}));
+  ASSERT_TRUE(result->isNullAt(0));
+  ASSERT_EQ(threadNumVeloxThrow(), numThrows + 1);
 }
 
 constexpr vector_size_t kVectorSize = 1'000;

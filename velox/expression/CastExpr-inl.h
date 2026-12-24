@@ -67,6 +67,24 @@ inline std::string makeErrorMessage(
       details);
 }
 
+// Returns a user error with 'message'. Attaches 'errorCode' from
+// CastHooks::castErrorCode() when it is not empty, otherwise uses
+// INVALID_ARGUMENT.
+inline std::exception_ptr makeCastException(
+    std::string_view message,
+    std::string_view errorCode) {
+  return std::make_exception_ptr(VeloxUserError(
+      __FILE__,
+      __LINE__,
+      __FUNCTION__,
+      "",
+      message,
+      error_source::kErrorSourceUser,
+      errorCode.empty() ? std::string_view(error_code::kInvalidArgument)
+                        : errorCode,
+      false));
+}
+
 // Returns a user error for a failed cast of 'input' at 'row'. Attaches
 // 'errorCode' from CastHooks::castErrorCode() when it is not empty, otherwise
 // uses INVALID_ARGUMENT.
@@ -77,15 +95,8 @@ inline std::exception_ptr makeBadCastException(
     const std::string& errorDetails,
     std::string_view errorCode) {
   if (!errorCode.empty()) {
-    return std::make_exception_ptr(VeloxUserError(
-        __FILE__,
-        __LINE__,
-        __FUNCTION__,
-        "",
-        makeErrorMessage(input, row, resultType, errorDetails),
-        error_source::kErrorSourceUser,
-        errorCode,
-        false));
+    return makeCastException(
+        makeErrorMessage(input, row, resultType, errorDetails), errorCode);
   }
   return std::make_exception_ptr(VeloxUserError(
       std::current_exception(),
@@ -352,8 +363,9 @@ void CastExpr::applyDecimalCastKernel(
           } else {
             context.setVeloxExceptionError(
                 row,
-                std::make_exception_ptr(VeloxUserError(
-                    std::current_exception(), status.message(), false)));
+                makeCastException(
+                    status.message(),
+                    hooks_->castErrorCode(fromType, toType, status)));
           }
         }
       });
@@ -513,7 +525,7 @@ VectorPtr CastExpr::applyDecimalToFloatCast(
         resultBuffer[row] =
             util::Converter<ToKind>::tryCast(StringView(buffer.data(), size))
                 .thenOrThrow(std::identity{}, [&](const Status& status) {
-                  VELOX_USER_FAIL("{}", status.message());
+                  throwCastError(fromType, toType, status.message(), status);
                 });
       }
     });
@@ -529,14 +541,14 @@ VectorPtr CastExpr::applyDecimalToFloatCast(
         const double output =
             util::Converter<TypeKind::DOUBLE>::tryCast(unscaledValue)
                 .thenOrThrow(std::identity{}, [&](const Status& status) {
-                  VELOX_USER_FAIL("{}", status.message());
+                  throwCastError(fromType, toType, status.message(), status);
                 });
         resultBuffer[row] = static_cast<To>(output / scaleFactor);
       } else {
         const auto output =
             util::Converter<ToKind>::tryCast(unscaledValue)
                 .thenOrThrow(std::identity{}, [&](const Status& status) {
-                  VELOX_USER_FAIL("{}", status.message());
+                  throwCastError(fromType, toType, status.message(), status);
                 });
         resultBuffer[row] = output / scaleFactor;
       }

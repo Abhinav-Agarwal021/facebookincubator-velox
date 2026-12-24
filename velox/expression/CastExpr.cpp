@@ -137,6 +137,17 @@ VectorPtr reinterpret(const BaseVector& input, const TypePtr& toType) {
 
 } // namespace
 
+void CastExpr::throwCastError(
+    const TypePtr& fromType,
+    const TypePtr& toType,
+    std::string_view message,
+    const Status& error) const {
+  // Counts the throw like VELOX_USER_FAIL does, for the numSilentThrow stat.
+  ++threadNumVeloxThrow();
+  std::rethrow_exception(makeCastException(
+      message, hooks_->castErrorCode(fromType, toType, error)));
+}
+
 VectorPtr CastExpr::castFromDate(
     const SelectivityVector& rows,
     const BaseVector& input,
@@ -162,11 +173,17 @@ VectorPtr CastExpr::castFromDate(
           if (!ue.isUserError()) {
             throw;
           }
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + ue.message());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + ue.message(),
+              Status::OK());
         } catch (const std::exception& e) {
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + e.what());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + e.what(),
+              Status::OK());
         }
       });
       return castResult;
@@ -180,9 +197,12 @@ VectorPtr CastExpr::castFromDate(
           const auto date = inputFlatVector->valueAt(row);
           if (hooks_->isDateOverflowForTimestampUtc(date)) [[unlikely]] {
             if (hooks_->truncate()) {
-              VELOX_USER_FAIL(
+              throwCastError(
+                  input.type(),
+                  toType,
                   makeErrorMessage(input, row, toType) +
-                  " Date value is out of range for TIMESTAMP_UTC.");
+                      " Date value is out of range for TIMESTAMP_UTC.",
+                  Status::OK());
             }
             resultFlatVector->setNull(row, true);
             return;
@@ -242,11 +262,17 @@ VectorPtr CastExpr::castToDate(
           if (!wrapException) {
             throw;
           }
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, DATE()) + " " + ue.message());
+          throwCastError(
+              fromType,
+              DATE(),
+              makeErrorMessage(input, row, DATE()) + " " + ue.message(),
+              Status::OK());
         } catch (const std::exception& e) {
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, DATE()) + " " + e.what());
+          throwCastError(
+              fromType,
+              DATE(),
+              makeErrorMessage(input, row, DATE()) + " " + e.what(),
+              Status::OK());
         }
       });
 
@@ -262,9 +288,12 @@ VectorPtr CastExpr::castToDate(
           const auto days = timestamp.getSeconds() / 86'400;
           if (hooks_->isDateOverflowForTimestampUtc(days)) [[unlikely]] {
             if (hooks_->truncate()) {
-              VELOX_USER_FAIL(
+              throwCastError(
+                  fromType,
+                  DATE(),
                   makeErrorMessage(input, row, DATE()) +
-                  " Date value is out of range for TIMESTAMP_UTC.");
+                      " Date value is out of range for TIMESTAMP_UTC.",
+                  Status::OK());
             }
             resultFlatVector->setNull(row, true);
             return;
@@ -369,11 +398,17 @@ VectorPtr CastExpr::castFromIntervalDayTime(
           if (!ue.isUserError()) {
             throw;
           }
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + ue.message());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + ue.message(),
+              Status::OK());
         } catch (const std::exception& e) {
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + e.what());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + e.what(),
+              Status::OK());
         }
       });
       return castResult;
@@ -440,11 +475,17 @@ VectorPtr CastExpr::castFromTime(
           if (!ue.isUserError()) {
             throw;
           }
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + ue.message());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + ue.message(),
+              Status::OK());
         } catch (const std::exception& e) {
-          VELOX_USER_FAIL(
-              makeErrorMessage(input, row, toType) + " " + e.what());
+          throwCastError(
+              input.type(),
+              toType,
+              makeErrorMessage(input, row, toType) + " " + e.what(),
+              Status::OK());
         }
       });
 

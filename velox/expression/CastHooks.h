@@ -163,8 +163,9 @@ class CastHooks {
   /// 'toType', e.g. an engine-specific error condition. 'error' is the status
   /// the failed conversion returned, or OK if it did not return a status. An
   /// empty code keeps the default code, INVALID_ARGUMENT. The returned code
-  /// can refer to 'error'. CastExpr calls this at every cast error site and
-  /// attaches the code only when error details are captured.
+  /// can refer to 'error'. CastExpr calls this when a conversion fails and
+  /// attaches the code only when error details are captured. Exceptions from
+  /// other helpers, e.g. a time zone conversion, keep the default code.
   virtual std::string_view castErrorCode(
       const TypePtr& /*fromType*/,
       const TypePtr& /*toType*/,
