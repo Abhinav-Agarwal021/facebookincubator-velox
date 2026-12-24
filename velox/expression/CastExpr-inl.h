@@ -360,6 +360,8 @@ void CastExpr::applyDecimalCastKernel(
         } else {
           if (setNullInResultAtError()) {
             castResult->setNull(row, true);
+          } else if (!context.captureErrorDetails()) {
+            context.setStatus(row, Status::UserError());
           } else {
             context.setVeloxExceptionError(
                 row,

@@ -222,8 +222,6 @@ class SparkCastExprTest : public functions::test::CastBaseTest {
     setAnsiSupport(true);
     VELOX_ASSERT_USER_THROW_CODE(
         evaluateCast("cast", toType, input), errorCode, error);
-    VELOX_ASSERT_USER_THROW_CODE(
-        evaluateCast("cast", toType, input), errorCode, error);
   }
 
   // Returns a string of 'numZeros' zeros, used to build long decimal values.
@@ -2982,6 +2980,8 @@ TEST_F(SparkCastExprTest, tryAnsiCastError) {
   setAnsiSupport(true);
   for (const auto& [input, toType] : std::vector<std::pair<VectorPtr, TypePtr>>{
            {makeFlatVector<int64_t>({456, -1'000}, DECIMAL(6, 0)), TINYINT()},
+           {makeFlatVector<int64_t>({12'345, -12'345}, DECIMAL(5, 2)),
+            DECIMAL(3, 2)},
            {makeFlatVector<std::string>({"1a", "１２３４"}), DECIMAL(3, 0)},
            {makeFlatVector<double>({1e10, -1e10}), DECIMAL(5, 2)},
        }) {
