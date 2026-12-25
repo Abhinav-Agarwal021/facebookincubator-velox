@@ -332,17 +332,17 @@ TEST_F(ReduceTest, rewrites) {
 // keep their own tags.
 TEST_F(ReduceTest, rewriteTag) {
   options_.tagWithQueryLocation = true;
-  const auto rowType = ROW("c0", ARRAY(BIGINT()));
+  const auto rowType = ROW({{"c0", ARRAY(BIGINT())}, {"c1", BIGINT()}});
 
   const auto rewrite = [&](const std::string& sql) {
     return expression::ExprRewriteRegistry::instance().rewrite(
         makeTypedExpr(sql, rowType));
   };
 
-  // reduce(c0, 10, (s, x) -> s + x - 1, s -> s) is rewritten to
-  // plus(10, cast(array_sum_propagate_element_null(
+  // reduce(c0, c1, (s, x) -> s + x - 1, s -> s) is rewritten to
+  // plus(c1, cast(array_sum_propagate_element_null(
   //     transform(c0, x -> x - 1)))).
-  const auto plus = rewrite("reduce(c0, 10, (s, x) -> s + x - 1, s -> s)");
+  const auto plus = rewrite("reduce(c0, c1, (s, x) -> s + x - 1, s -> s)");
   ASSERT_TRUE(plus->isCallKind());
   ASSERT_EQ(plus->asUnchecked<core::CallTypedExpr>()->name(), "plus");
   const auto& cast = plus->inputs()[1];
@@ -360,10 +360,10 @@ TEST_F(ReduceTest, rewriteTag) {
     EXPECT_EQ(expr->tag(), "0");
   }
 
-  // 'c0' and '10' keep their tags. The minus that replaces 's + x - 1' takes
+  // 'c0' and 'c1' keep their tags. The minus that replaces 's + x - 1' takes
   // its tag, the offset of '-'. 'x' keeps its tag.
   EXPECT_EQ(transform->inputs()[0]->tag(), "7");
-  EXPECT_EQ(plus->inputs()[0]->tag(), "");
+  EXPECT_EQ(plus->inputs()[0]->tag(), "11");
   const auto& minus = lambda->asUnchecked<core::LambdaTypedExpr>()->body();
   ASSERT_EQ(minus->asUnchecked<core::CallTypedExpr>()->name(), "minus");
   EXPECT_EQ(minus->tag(), "31");

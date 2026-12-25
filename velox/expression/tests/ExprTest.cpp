@@ -3129,6 +3129,10 @@ TEST_P(ParameterizedExprTest, exceptionTag) {
   assertSqlErrorTag("cast(c2 AS bigint)", "");
   assertSqlErrorTag("cast(c0 % c1 AS bigint)", "8");
 
+  // An expression without a tag does not report the tag of its parent.
+  assertSqlErrorTag("abs(cast(c2 AS bigint))", "");
+  assertSqlErrorTag("abs((array[c0])[2])", "");
+
   // A cast that fails reports its own tag.
   const auto c2 = parseExpression("c2", rowType);
   assertExprErrorTag(

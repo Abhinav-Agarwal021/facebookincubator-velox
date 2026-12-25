@@ -516,8 +516,16 @@ reports the tag of the input.
 
 The untyped ``core::IExpr`` carries a tag as well, and
 ``Expressions::inferTypes()`` copies it to the ``ITypedExpr`` it builds. With
-``ParseOptions::tagWithQueryLocation`` the DuckDB SQL parser tags each function
-call, operator and column reference with its 0-based offset in the SQL text.
-For example, in ``c0 + c0 % c1`` the ``%`` is tagged ``8``, so a division by
-zero there reports tag ``8``. DuckDB records no offset for constants, casts,
-``AND``, ``OR``, ``CASE``, ``IS NULL`` and lambdas, so these get no tag.
+``ParseOptions::tagWithQueryLocation`` the DuckDB SQL parser tags each
+expression whose location DuckDB records with its 0-based byte offset in the SQL
+text. For example, in ``c0 + c0 % c1`` the ``%`` is tagged ``8``, so a division
+by zero there reports tag ``8``. DuckDB records the location of column
+references, function calls other than ``if()``, and arithmetic, comparison,
+string concatenation, ``LIKE``, ``BETWEEN`` and ``IN`` operators. In
+``NOT BETWEEN`` only the ``NOT`` has one. Other expressions get no tag, for
+example constants, casts, ``AND``, ``OR``, standalone ``NOT``, ``CASE``,
+``COALESCE``, ``IS NULL``, ``IS TRUE``, ``INTERVAL``, ``ARRAY[...]``, subscripts
+(``a[i]``), field access on an expression (``(f(a)).b``) and lambdas. The error
+for an out-of-bounds ``a[i]`` has no tag. DuckDB also drops the locations inside
+``x`` in ``x IS [NOT] TRUE``, ``x IS [NOT] FALSE`` and ``CASE x WHEN ... END``,
+so nothing in ``x`` gets a tag.
