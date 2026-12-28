@@ -113,6 +113,80 @@ TEST_F(PaimonTableHandleTest, tableDefinition) {
   EXPECT_EQ(empty.dataColumns(), emptyType);
 }
 
+// The data columns are the table columns, then the rowkind and
+// _SEQUENCE_NUMBER columns that only filters read. A system filter column that
+// is a data column already fails: its handle is listed twice, or the table has
+// a column of its reserved name.
+TEST_F(PaimonTableHandleTest, systemFilterColumns) {
+  const auto sequenceNumber = std::make_shared<PaimonColumnHandle>(
+      std::string(PaimonSpecialFields::kSequenceNumberColumn),
+      PaimonSpecialFields::kSequenceNumberFieldId,
+      connector::FileColumnHandle::ColumnType::kRegular,
+      BIGINT());
+  const auto id = std::make_shared<PaimonColumnHandle>(
+      "id", 7, connector::FileColumnHandle::ColumnType::kRegular, BIGINT());
+  const auto rowKind = std::make_shared<PaimonColumnHandle>(
+      std::string(PaimonSpecialFields::kRowKindColumn),
+      PaimonSpecialFields::kRowKindFieldId,
+      connector::FileColumnHandle::ColumnType::kRegular,
+      VARCHAR());
+  const PaimonTableHandle handle(
+      "test-paimon",
+      "orders",
+      0,
+      rowType(),
+      columnFieldIds({7, 8, 20}),
+      PaimonTableType::kAppendOnly,
+      {"p"},
+      {},
+      {},
+      nullptr,
+      {sequenceNumber, id, rowKind});
+  EXPECT_EQ(*handle.rowType(), *rowType());
+  EXPECT_EQ(
+      *handle.dataColumns(),
+      *ROW({
+          {"id", BIGINT()},
+          {"p", VARCHAR()},
+          {"value", BIGINT()},
+          {"_SEQUENCE_NUMBER", BIGINT()},
+          {"rowkind", VARCHAR()},
+      }));
+
+  VELOX_ASSERT_USER_THROW(
+      PaimonTableHandle(
+          "test-paimon",
+          "orders",
+          0,
+          rowType(),
+          columnFieldIds({7, 8, 20}),
+          PaimonTableType::kAppendOnly,
+          {"p"},
+          {},
+          {},
+          nullptr,
+          {rowKind, rowKind}),
+      "Duplicate Paimon system column: rowkind");
+  VELOX_ASSERT_USER_THROW(
+      PaimonTableHandle(
+          "test-paimon",
+          "orders",
+          0,
+          ROW({
+              {"id", BIGINT()},
+              {"p", VARCHAR()},
+              {"_SEQUENCE_NUMBER", BIGINT()},
+          }),
+          columnFieldIds({7, 8, 20}),
+          PaimonTableType::kAppendOnly,
+          {"p"},
+          {},
+          {},
+          nullptr,
+          {sequenceNumber}),
+      "Duplicate Paimon system column: _SEQUENCE_NUMBER");
+}
+
 TEST_F(PaimonTableHandleTest, roundTrip) {
   common::SubfieldFilters filters;
   filters.emplace(
@@ -177,6 +251,74 @@ TEST_F(PaimonTableHandleTest, roundTrip) {
   EXPECT_FALSE(obj.count("schema"));
   EXPECT_FALSE(obj.count("readProfile"));
   EXPECT_FALSE(obj.count("queryOptions"));
+}
+
+// A handle of Paimon Java's audit_log table of a table serializes the flag,
+// which handles of tables leave out.
+TEST_F(PaimonTableHandleTest, auditLog) {
+  EXPECT_FALSE(table()->auditLog());
+  EXPECT_EQ(table()->serialize().count("auditLog"), 0);
+  const PaimonTableHandle auditLog(
+      "test-paimon",
+      "orders",
+      int64_t{1} << 40,
+      rowType(),
+      columnFieldIds({7, 8, 20}),
+      PaimonTableType::kAppendOnly,
+      {"p"},
+      /*options=*/{},
+      /*subfieldFilters=*/{},
+      /*remainingFilter=*/nullptr,
+      /*filterColumnHandles=*/{},
+      /*sampleRate=*/1.0,
+      /*dbName=*/"",
+      /*primaryKeys=*/{},
+      /*schemas=*/{},
+      /*auditLog=*/true);
+  EXPECT_TRUE(auditLog.auditLog());
+  EXPECT_EQ(
+      auditLog.toString(),
+      "PaimonTableHandle[table orders audit_log, schemaId 1099511627776, "
+      "tableType APPEND_ONLY, dataColumns ROW<id:BIGINT,p:VARCHAR,"
+      "value:BIGINT>, sampleRate 1]");
+  const auto obj = auditLog.serialize();
+  EXPECT_EQ(obj["auditLog"], true);
+  const auto copy = ISerializable::deserialize<PaimonTableHandle>(obj);
+  EXPECT_TRUE(copy->auditLog());
+  EXPECT_EQ(copy->serialize(), obj);
+  // Append-only tables do not merge, so their merge options keep their
+  // defaults.
+  EXPECT_FALSE(auditLog.mergeOptions().keepDeletes);
+
+  // Merges of a primary-key table keep DELETE and UPDATE_BEFORE rows in reads
+  // of its audit_log table.
+  const auto makePrimaryKey = [](bool auditLog) {
+    return PaimonTableHandle(
+        "test-paimon",
+        "orders",
+        0,
+        rowType(),
+        columnFieldIds({7, 8, 20}),
+        PaimonTableType::kPrimaryKey,
+        {"p"},
+        /*options=*/{},
+        /*subfieldFilters=*/{},
+        /*remainingFilter=*/nullptr,
+        /*filterColumnHandles=*/{},
+        /*sampleRate=*/1.0,
+        /*dbName=*/"",
+        /*primaryKeys=*/{"id"},
+        /*schemas=*/{},
+        auditLog);
+  };
+  EXPECT_FALSE(makePrimaryKey(false).mergeOptions().keepDeletes);
+  const auto primaryKeyAuditLog = makePrimaryKey(true);
+  EXPECT_TRUE(primaryKeyAuditLog.mergeOptions().keepDeletes);
+  EXPECT_TRUE(
+      ISerializable::deserialize<PaimonTableHandle>(
+          primaryKeyAuditLog.serialize())
+          ->mergeOptions()
+          .keepDeletes);
 }
 
 TEST_F(PaimonTableHandleTest, defaultValues) {
@@ -797,6 +939,7 @@ TEST_F(PaimonTableHandleTest, parseMergeOptions) {
         PaimonTableHandle::MergeOptions::parse(rowType(), {"id"}, {});
     EXPECT_EQ(options.mergeEngine, PaimonMergeEngine::kDeduplicate);
     EXPECT_FALSE(options.ignoreDelete);
+    EXPECT_FALSE(options.keepDeletes);
     EXPECT_TRUE(options.sequenceFields.empty());
     EXPECT_TRUE(options.fieldAggregations.empty());
   }
@@ -1395,24 +1538,23 @@ TEST_F(PaimonTableHandleTest, serializeNullSubfieldFilter) {
       handle.serialize(), "Null filter for subfield 'r.a' in table 'orders'");
 }
 
-TEST_F(PaimonTableHandleTest, serializeNullFilterColumnHandle) {
+TEST_F(PaimonTableHandleTest, nullFilterColumnHandle) {
   const auto column = std::make_shared<PaimonColumnHandle>(
       "id", 7, connector::FileColumnHandle::ColumnType::kRegular, BIGINT());
-  const PaimonTableHandle handle(
-      "test-paimon",
-      "orders",
-      0,
-      rowType(),
-      columnFieldIds({7, 8, 20}),
-      PaimonTableType::kAppendOnly,
-      {"p"},
-      {},
-      {},
-      nullptr,
-      {column, nullptr});
   VELOX_ASSERT_USER_THROW(
-      handle.serialize(),
-      "Null filter column handle at index 1 in table 'orders'");
+      PaimonTableHandle(
+          "test-paimon",
+          "orders",
+          0,
+          rowType(),
+          columnFieldIds({7, 8, 20}),
+          PaimonTableType::kAppendOnly,
+          {"p"},
+          {},
+          {},
+          nullptr,
+          {column, nullptr}),
+      "Null filter column handle at index 1");
 }
 
 TEST_F(PaimonTableHandleTest, localCallbackIsNotWireState) {

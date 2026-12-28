@@ -69,6 +69,15 @@ class PaimonTableOptions {
   static constexpr const char* kDeletionVectorsEnabled =
       "deletion-vectors.enabled";
 
+  /// Whether each row of an append-only table has a row ID and a sequence
+  /// number, which its _ROW_ID and _SEQUENCE_NUMBER columns read.
+  static constexpr const char* kRowTrackingEnabled = "row-tracking.enabled";
+
+  /// Whether the audit_log and binlog tables of a primary-key table have the
+  /// _SEQUENCE_NUMBER column.
+  static constexpr const char* kTableReadSequenceNumberEnabled =
+      "table-read.sequence-number.enabled";
+
   /// Whether compaction looks up keys in higher levels even if no other option
   /// asks for it.
   static constexpr const char* kForceLookup = "force-lookup";

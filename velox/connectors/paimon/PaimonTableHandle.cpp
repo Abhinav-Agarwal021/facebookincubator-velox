@@ -29,13 +29,14 @@
 namespace facebook::velox::connector::paimon {
 namespace {
 
-// Paimon writes partition columns into data files at their table positions, so
-// every table column is stored. Readers that bind file columns by position
-// need the partition columns in place; partition values still come from the
-// split.
+// Returns every table column, then the rowkind and _SEQUENCE_NUMBER columns of
+// 'filterColumnHandles'. Paimon writes partition columns into data files at
+// their table positions. Readers that bind file columns by position need the
+// partition columns in place; partition values still come from the split.
 RowTypePtr storedDataColumns(
     const RowTypePtr& rowType,
-    const std::vector<std::string>& partitionKeys) {
+    const std::vector<std::string>& partitionKeys,
+    const std::vector<connector::FileColumnHandlePtr>& filterColumnHandles) {
   VELOX_USER_CHECK_NOT_NULL(rowType, "Missing Paimon table row type");
   std::unordered_set<column_index_t> partitions;
   for (const auto& name : partitionKeys) {
@@ -47,7 +48,37 @@ RowTypePtr storedDataColumns(
         "Duplicate Paimon partition column '{}'",
         name);
   }
-  return rowType;
+  auto names = rowType->names();
+  auto types = rowType->children();
+  // Users do not see rowkind and _SEQUENCE_NUMBER in the table itself, so
+  // 'rowType' does not have them. Only Paimon Java's system tables, such as
+  // audit_log, expose them. A scan that filters on one of them without
+  // returning it gets it in 'filterColumnHandles'. FileDataSource looks up such
+  // a column in the data columns and fails if it is missing, so add it here.
+  for (size_t index = 0; index < filterColumnHandles.size(); ++index) {
+    const auto& handle = filterColumnHandles[index];
+    // The constructor passes the handles here in its base-class initializer,
+    // before its body could check them.
+    VELOX_USER_CHECK_NOT_NULL(
+        handle, "Null filter column handle at index {}", index);
+    const auto& name = handle->name();
+    if (name == PaimonSpecialFields::kRowKindColumn ||
+        name == PaimonSpecialFields::kSequenceNumberColumn) {
+      // The column is there already only if a caller lists its handle twice,
+      // or 'rowType' has a column of its reserved name, which Paimon Java
+      // rejects.
+      VELOX_USER_CHECK(
+          std::find(names.begin(), names.end(), name) == names.end(),
+          "Duplicate Paimon system column: {}",
+          name);
+      names.push_back(name);
+      types.push_back(handle->dataType());
+    }
+  }
+  if (names.size() == rowType->size()) {
+    return rowType;
+  }
+  return ROW(std::move(names), std::move(types));
 }
 
 // Checks the primary keys and returns those that are not partition columns, as
@@ -377,16 +408,19 @@ void parsePartialUpdateOptions(
 }
 
 // Parses the merge-on-read options of a primary-key table as Paimon Java's
-// CoreOptions does, and checks them as its SchemaValidation does.
+// CoreOptions does, and checks them as its SchemaValidation does. Merges keep
+// DELETE and UPDATE_BEFORE rows if 'auditLog'.
 PaimonTableHandle::MergeOptions parseMergeOptions(
     PaimonTableType tableType,
     const RowTypePtr& rowType,
     const std::vector<std::string>& primaryKeys,
-    const std::unordered_map<std::string, std::string>& options) {
+    const std::unordered_map<std::string, std::string>& options,
+    bool auditLog) {
   PaimonTableHandle::MergeOptions mergeOptions;
   if (tableType != PaimonTableType::kPrimaryKey) {
     return mergeOptions;
   }
+  mergeOptions.keepDeletes = auditLog;
   if (auto it = options.find(PaimonTableOptions::kMergeEngine);
       it != options.end()) {
     mergeOptions.mergeEngine = paimonMergeEngineFromString(it->second);
@@ -576,7 +610,11 @@ PaimonTableHandle::MergeOptions PaimonTableHandle::MergeOptions::parse(
     const std::vector<std::string>& primaryKeys,
     const std::unordered_map<std::string, std::string>& options) {
   return parseMergeOptions(
-      PaimonTableType::kPrimaryKey, rowType, primaryKeys, options);
+      PaimonTableType::kPrimaryKey,
+      rowType,
+      primaryKeys,
+      options,
+      /*auditLog=*/false);
 }
 
 PaimonTableHandle::PaimonTableHandle(
@@ -594,14 +632,15 @@ PaimonTableHandle::PaimonTableHandle(
     double sampleRate,
     std::string dbName,
     std::vector<std::string> primaryKeys,
-    std::unordered_map<int64_t, Schema> schemas)
+    std::unordered_map<int64_t, Schema> schemas,
+    bool auditLog)
     : connector::FileTableHandle(
           std::move(connectorId),
           std::move(tableName),
           std::move(dbName),
           std::move(subfieldFilters),
           std::move(remainingFilter),
-          storedDataColumns(rowType, partitionKeys),
+          storedDataColumns(rowType, partitionKeys, filterColumnHandles),
           /*tableParameters=*/{},
           sampleRate,
           /*requiredSubfieldsComplete=*/false),
@@ -615,9 +654,14 @@ PaimonTableHandle::PaimonTableHandle(
       primaryKeys_(std::move(primaryKeys)),
       nonPartitionPrimaryKeys_(
           checkPrimaryKeys(tableType_, rowType_, primaryKeys_, partitionKeys_)),
-      mergeOptions_(
-          parseMergeOptions(tableType_, rowType_, primaryKeys_, options_)),
-      schemas_(std::move(schemas)) {
+      mergeOptions_(parseMergeOptions(
+          tableType_,
+          rowType_,
+          primaryKeys_,
+          options_,
+          auditLog)),
+      schemas_(std::move(schemas)),
+      auditLog_(auditLog) {
   VELOX_USER_CHECK_GE(schemaId_, 0, "Paimon schema ID must be nonnegative");
   VELOX_USER_CHECK_EQ(
       fieldIds_.size(),
@@ -636,9 +680,10 @@ PaimonTableHandle::PaimonTableHandle(
 
 std::string PaimonTableHandle::toString() const {
   return fmt::format(
-      "PaimonTableHandle[table {}, schemaId {}, tableType {}, dataColumns {}, "
-      "sampleRate {}]",
+      "PaimonTableHandle[table {}{}, schemaId {}, tableType {}, dataColumns "
+      "{}, sampleRate {}]",
       name(),
+      auditLog_ ? " audit_log" : "",
       schemaId_,
       tableType_,
       dataColumns()->toString(),
@@ -651,13 +696,6 @@ folly::dynamic PaimonTableHandle::serialize() const {
         filter,
         "Null filter for subfield '{}' in table '{}'",
         subfield.toString(),
-        name());
-  }
-  for (size_t i = 0; i < filterColumnHandles_.size(); ++i) {
-    VELOX_USER_CHECK_NOT_NULL(
-        filterColumnHandles_[i],
-        "Null filter column handle at index {} in table '{}'",
-        i,
         name());
   }
 
@@ -701,6 +739,9 @@ folly::dynamic PaimonTableHandle::serialize() const {
       schemaObjects.push_back(std::move(schemaObject));
     }
     obj["schemas"] = std::move(schemaObjects);
+  }
+  if (auditLog_) {
+    obj["auditLog"] = true;
   }
   return obj;
 }
@@ -809,7 +850,8 @@ ConnectorTableHandlePtr PaimonTableHandle::create(
       sampleRate,
       std::move(dbName),
       std::move(primaryKeys),
-      std::move(schemas));
+      std::move(schemas),
+      obj.getDefault("auditLog", false).asBool());
 }
 
 void PaimonTableHandle::registerSerDe() {
