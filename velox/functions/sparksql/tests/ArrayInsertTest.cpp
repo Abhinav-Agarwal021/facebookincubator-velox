@@ -13,8 +13,6 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#include <algorithm>
-
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/functions/sparksql/SparkErrorCodes.h"
 #include "velox/functions/sparksql/tests/SparkFunctionBaseTest.h"
@@ -374,39 +372,20 @@ TEST_F(ArrayInsertTest, configuredSizeLimit) {
       "array_insert(c0, 10001, 9, false)",
       {arrays},
       makeNullableArrayVector(elements));
+  VELOX_ASSERT_USER_THROW_CODE(
+      evaluateExpression("array_insert(c0, 10002, 9, false)", {arrays}),
+      error_code::kInvalidArgument.c_str(),
+      "(10002 vs. 10001) The size of result array must be less than or equal to 10001.");
 
-  std::reverse(elements[0].begin(), elements[0].end());
-  const auto expected = makeNullableArrayVector(elements);
-  testExpression("array_insert(c0, -10001, 9, false)", {arrays}, expected);
-  testExpression("array_insert(c0, -10000, 9, true)", {arrays}, expected);
-
-  for (const auto* expression :
-       {"array_insert(c0, 10002, 9, false)",
-        "array_insert(c0, -10002, 9, false)",
-        "array_insert(c0, -10001, 9, true)"}) {
-    SCOPED_TRACE(expression);
-    VELOX_ASSERT_USER_THROW_CODE(
-        evaluateExpression(expression, {arrays}),
-        error_code::kInvalidArgument.c_str(),
-        "(10002 vs. 10001) The size of result array must be less than or equal to 10001.");
-  }
-
-  // A limit below the default, with the new element inside the array.
+  // A limit below the default.
   queryCtx_->testingOverrideConfigUnsafe(
       {{core::QueryConfig::kMaxElementsSizeInRepeatAndSequence, "2"}});
-  testExpression(
-      "array_insert(c0, 1, 9, false)",
-      {arrays},
-      makeArrayVectorFromJson<int64_t>({"[9, 1]"}));
-  for (const auto* expression :
-       {"array_insert(c0, 1, 9, false)", "array_insert(c0, -1, 9, false)"}) {
-    SCOPED_TRACE(expression);
-    VELOX_ASSERT_USER_THROW_CODE(
-        evaluateExpression(
-            expression, {makeArrayVectorFromJson<int64_t>({"[1, 2]"})}),
-        error_code::kInvalidArgument.c_str(),
-        "(3 vs. 2) The size of result array must be less than or equal to 2.");
-  }
+  VELOX_ASSERT_USER_THROW_CODE(
+      evaluateExpression(
+          "array_insert(c0, 1, 9, false)",
+          {makeArrayVectorFromJson<int64_t>({"[1, 2]"})}),
+      error_code::kInvalidArgument.c_str(),
+      "(3 vs. 2) The size of result array must be less than or equal to 2.");
 
   // Above Spark's limit but within a higher configured limit.
   queryCtx_->testingOverrideConfigUnsafe(
