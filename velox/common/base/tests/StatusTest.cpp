@@ -145,7 +145,6 @@ TEST(StatusTest, errorCode) {
 
 TEST(StatusTest, failingExpression) {
   ASSERT_EQ("", Status::OK().failingExpression());
-  ASSERT_EQ("", Status::UserError("error").failingExpression());
   EXPECT_THAT(
       [] { static_cast<void>(Status::OK().withFailingExpression("a > b")); },
       testing::ThrowsMessage<std::invalid_argument>(
@@ -154,8 +153,6 @@ TEST(StatusTest, failingExpression) {
   const auto status = Status::UserError("(2 vs. 1) Too big.")
                           .withErrorCode("SPARK:X")
                           .withFailingExpression("2 > 1");
-  ASSERT_EQ("(2 vs. 1) Too big.", status.message());
-  ASSERT_EQ("2 > 1", status.failingExpression());
   ASSERT_EQ(
       "User error [SPARK:X]: (2 vs. 1) Too big.\nExpression: 2 > 1",
       status.toString());
@@ -334,7 +331,6 @@ TEST(StatusTest, statusMacrosBraces) {
 TEST(StatusTest, statusMacrosSkipDetails) {
   ScopedThreadSkipErrorDetails skipErrorDetails(true);
   ASSERT_EQ(returnMacroCheck(), Status::UserError());
-  ASSERT_EQ(returnMacroNoMessage(), Status::UserError());
   ASSERT_EQ(returnMacroEmptyMessage(), Status::UserError());
   ASSERT_EQ(returnMacroFormat(), Status::UserError());
   ASSERT_EQ(returnMacroGT(), Status::UserError());

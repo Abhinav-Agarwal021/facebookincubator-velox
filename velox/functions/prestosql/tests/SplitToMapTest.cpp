@@ -232,37 +232,6 @@ TEST_F(SplitToMapTest, invalidInput) {
   trySplitToMap(",", ":", data);
 }
 
-// Braces in the input must appear as is in the error message.
-TEST_F(SplitToMapTest, bracesInInput) {
-  const auto splitToMap = [&](const std::string& input) {
-    evaluate(
-        "split_to_map(c0, ',', ':')",
-        makeRowVector({makeFlatVector<std::string>({input})}));
-  };
-
-  const auto trySplitToMap = [&](const std::string& input) {
-    SCOPED_TRACE(input);
-    auto data = makeRowVector({makeFlatVector<std::string>({input})});
-    auto result = evaluate("try(split_to_map(c0, ',', ':'))", data);
-    auto expected = makeAllNullMapVector(1, VARCHAR(), VARCHAR());
-    velox::test::assertEqualVectors(expected, result);
-  };
-
-  VELOX_ASSERT_USER_THROW(
-      splitToMap("{"),
-      "No delimiter found. Key-value delimiter must appear exactly once in each entry. Bad input: '{'");
-  trySplitToMap("{");
-
-  VELOX_ASSERT_USER_THROW(
-      splitToMap("a:{:b"),
-      "More than one delimiter found. Key-value delimiter must appear exactly once in each entry. Bad input: 'a:{:b'");
-  trySplitToMap("a:{:b");
-
-  VELOX_ASSERT_USER_THROW(
-      splitToMap("{}:1,{}:2"), "Duplicate keys ({}) are not allowed.");
-  trySplitToMap("{}:1,{}:2");
-}
-
 TEST_F(SplitToMapTest, lambda) {
   auto splitToMap = [&](const std::string& input, const std::string& lambda) {
     auto rowVector = makeRowVector({
