@@ -35,17 +35,19 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
       ExprSet& exprSet,
       const std::string& expectedTag,
       const std::string& expectedError) {
-    try {
-      evaluate(exprSet, data_);
-      FAIL() << "Expected an exception";
-    } catch (const VeloxException& e) {
-      const auto* properties =
-          dynamic_cast<const ExpressionExceptionProperties*>(
-              e.properties().get());
-      ASSERT_NE(properties, nullptr);
-      ASSERT_THAT(e.message(), ::testing::HasSubstr(expectedError));
-      ASSERT_EQ(properties->tag, expectedTag);
-    }
+    EXPECT_THAT(
+        [&] { evaluate(exprSet, data_); },
+        ::testing::Throws<VeloxException>(::testing::AllOf(
+            ::testing::Property(
+                &VeloxException::message, ::testing::HasSubstr(expectedError)),
+            ::testing::ResultOf(
+                [](const VeloxException& e) {
+                  return dynamic_cast<const ExpressionExceptionProperties*>(
+                      e.properties().get());
+                },
+                ::testing::Pointee(
+                    ::testing::Field(
+                        &ExpressionExceptionProperties::tag, expectedTag))))));
   }
 
   // With constant folding the optimizer rewrites the expression before
@@ -100,7 +102,7 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
       makeFlatVector<int64_t>({0, 0, 0}),
       makeFlatVector<std::string>({"1", "x", "3"}),
   });
-  const RowTypePtr rowType_ = asRowType(data_->type());
+  const RowTypePtr rowType_ = data_->rowType();
 };
 
 // The tag is the one of the expression that throws, not of its parent.

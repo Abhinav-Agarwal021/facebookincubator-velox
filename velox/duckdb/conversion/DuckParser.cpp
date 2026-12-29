@@ -651,10 +651,11 @@ core::ExprPtr parseInExpr(ParsedExpression& expr, const ParseOptions& options) {
   }
 
   auto inExpr = callExpr("in", std::move(params), expr, options);
-  // Translate COMPARE_NOT_IN into NOT(IN()).
-  return (expr.GetExpressionType() == ExpressionType::COMPARE_IN)
-      ? inExpr
-      : callExpr("not", inExpr, expr, options)->dropAlias();
+  if (expr.GetExpressionType() == ExpressionType::COMPARE_IN) {
+    return inExpr;
+  }
+  // Translate COMPARE_NOT_IN into NOT(IN()). The alias names the result.
+  return callExpr("not", inExpr->dropAlias(), expr, options);
 }
 
 // Parses an operator expression: array literals, IN / NOT IN, STRUCT_EXTRACT,

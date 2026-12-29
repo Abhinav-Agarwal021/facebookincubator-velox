@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "velox/common/base/tests/GTestUtils.h"
@@ -583,16 +584,20 @@ TEST_F(ExprOptimizerTest, makeFailExprTag) {
 
   // Evaluating the replacement reports the tag of the expression that failed.
   const auto data = makeRowVector({"a"}, {makeFlatVector<int64_t>({1})});
-  try {
-    evaluate(optimized, data);
-    FAIL() << "Expected an error";
-  } catch (const VeloxUserError& e) {
-    EXPECT_NE(e.message().find("division by zero"), std::string::npos);
-    const auto* properties = dynamic_cast<const ExpressionExceptionProperties*>(
-        e.properties().get());
-    ASSERT_NE(properties, nullptr);
-    EXPECT_EQ(properties->tag, "divide");
-  }
+  EXPECT_THAT(
+      [&] { evaluate(optimized, data); },
+      ::testing::Throws<VeloxUserError>(::testing::AllOf(
+          ::testing::Property(
+              &VeloxException::message,
+              ::testing::HasSubstr("division by zero")),
+          ::testing::ResultOf(
+              [](const VeloxException& e) {
+                return dynamic_cast<const ExpressionExceptionProperties*>(
+                    e.properties().get());
+              },
+              ::testing::Pointee(
+                  ::testing::Field(
+                      &ExpressionExceptionProperties::tag, "divide"))))));
 }
 
 #ifdef VELOX_ENABLE_BACKWARD_COMPATIBILITY
