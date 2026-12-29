@@ -23,6 +23,7 @@
 #include "velox/expression/FunctionCallToSpecialForm.h"
 #include "velox/expression/SpecialFormRegistry.h"
 #include "velox/expression/VectorFunction.h"
+#include "velox/functions/sparksql/SparkErrors.h"
 #include "velox/type/DecimalUtil.h"
 #include "velox/vector/DecodedVector.h"
 
@@ -180,13 +181,16 @@ class DecimalRoundFunction : public exec::VectorFunction {
     rows.applyToSelected([&](auto row) {
       const auto rounded =
           Policy::divide(input.valueAt<TInput>(row), factors_.divideFactor);
+      // Overflow raises an error regardless of ANSI mode, as in Spark. See
+      // SPARK-60202.
       if (rounded > factors_.limitBeforeMultiply ||
           rounded < -factors_.limitBeforeMultiply) {
         context.setStatus(
             row,
-            threadSkipErrorDetails()
-                ? Status::UserError()
-                : Status::UserError("Decimal overflow in {}.", name_));
+            SPARK_USER_ERROR(
+                kNumericValueOutOfRangeWithoutSuggestion,
+                "Decimal overflow in {}.",
+                name_));
         return;
       }
       rawResults[row] = static_cast<TResult>(rounded * factors_.multiplyFactor);

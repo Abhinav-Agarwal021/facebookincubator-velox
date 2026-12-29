@@ -402,12 +402,12 @@ class [[nodiscard]] Status {
     return ok() ? kNoErrorCode : state_->errorCode;
   }
 
-  /// Return this status with the given error code attached. The status must
-  /// not be OK. Example:
+  /// Return this status with a copy of the given error code attached. The
+  /// status must not be OK. Example:
   ///
   ///   return Status::UserError("division by zero")
   ///       .withErrorCode("SPARK:DIVIDE_BY_ZERO");
-  Status withErrorCode(std::string errorCode) &&;
+  Status withErrorCode(std::string_view errorCode) &&;
 
   /// Return a new Status with changed message, copying the existing status
   /// code and error code.

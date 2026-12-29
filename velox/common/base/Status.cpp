@@ -68,11 +68,11 @@ Status::Status(StatusCode code, std::string msg) {
   state_->msg = std::move(msg);
 }
 
-Status Status::withErrorCode(std::string errorCode) && {
+Status Status::withErrorCode(std::string_view errorCode) && {
   if (ok()) [[unlikely]] {
     throw std::invalid_argument("Cannot attach error code to ok status");
   }
-  state_->errorCode = std::move(errorCode);
+  state_->errorCode = errorCode;
   return std::move(*this);
 }
 
