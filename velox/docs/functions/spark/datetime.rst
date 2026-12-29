@@ -273,8 +273,8 @@ These functions support TIMESTAMP and DATE input types.
     When ``spark.ansi_enabled`` is true, invalid (non-NULL) inputs throw an
     error; otherwise the function returns NULL. With ANSI mode enabled, a valid
     date whose ``year`` is outside Velox's year range [-292275055, 292278994]
-    throws an error without an error code, since Spark raises an overflow error
-    without an error condition for it. ::
+    throws an error without a Spark error code, since Spark raises an overflow
+    error without an error condition for it. ::
 
         SELECT make_timestamp(2014, 12, 28, 6, 30, 45.887); -- 2014-12-28 06:30:45.887
         SELECT make_timestamp(2014, 12, 28, 6, 30, 45.887, 'CET'); -- 2014-12-28 05:30:45.887
@@ -287,7 +287,7 @@ These functions support TIMESTAMP and DATE input types.
     :Error codes:
         * ``SPARK:INVALID_FRACTION_OF_SECOND``: ``second`` is 60 with a non-zero fraction, with ANSI mode enabled.
         * ``SPARK:INVALID_TIMEZONE``: ``timezone`` is unknown, with ANSI mode enabled.
-        * ``SPARK:DATETIME_FIELD_OUT_OF_BOUNDS.WITHOUT_SUGGESTION``: another field is invalid, with ANSI mode enabled.
+        * ``SPARK:DATETIME_FIELD_OUT_OF_BOUNDS.WITHOUT_SUGGESTION``: the date, ``hour`` or ``minute`` is invalid, or ``second`` is negative or at least 61, with ANSI mode enabled.
 
 .. spark:function:: make_timestamp_ntz(year, month, day, hour, minute, second) -> timestamp_utc
 
@@ -307,7 +307,7 @@ These functions support TIMESTAMP and DATE input types.
 
     :Error codes:
         * ``SPARK:INVALID_FRACTION_OF_SECOND``: ``second`` is 60 with a non-zero fraction, with ANSI mode enabled.
-        * ``SPARK:DATETIME_FIELD_OUT_OF_BOUNDS.WITHOUT_SUGGESTION``: another field is invalid, with ANSI mode enabled.
+        * ``SPARK:DATETIME_FIELD_OUT_OF_BOUNDS.WITHOUT_SUGGESTION``: the date, ``hour`` or ``minute`` is invalid, or ``second`` is negative or at least 61, with ANSI mode enabled.
 
 .. spark:function:: make_ym_interval([years[, months]]) -> interval year to month
 

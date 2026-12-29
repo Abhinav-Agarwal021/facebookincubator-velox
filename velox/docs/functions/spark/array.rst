@@ -71,8 +71,8 @@ Array Functions
     is true, -1 points to the last but one position. Otherwise, -1 points to the last position. Index
     above array size appends the array or prepends the array if index is negative, with 'null' elements.
     ``legacyNegativeIndex`` must be constant.
-    Throws an error when the result array has more than 10000 elements. The error has an error
-    code only when the size is also above Spark's limit of 2147483632 (INT_MAX - 15) elements. ::
+    Throws an error when the result array has more than 10000 elements. The error has a Spark
+    error code only when the size is also above Spark's limit of 2147483632 (INT_MAX - 15) elements. ::
 
         SELECT array_insert(NULL, 1, 0, false); -- NULL
         SELECT array_insert(NULL, 1, 0, true); -- NULL
@@ -338,11 +338,11 @@ Array Functions
     inputs with interval step.
 
     Throws an error if ``step`` does not lead from ``start`` to ``stop``.
-    Throws an error without an error code if ``step`` is 0 and
+    Throws an error without a Spark error code if ``step`` is 0 and
     ``start == stop``, for which Spark returns ``[start]``. Throws an error if
     the result has more elements than ``max_elements_size_in_repeat_and_sequence``
     or than Spark's limit of 2147483632 (INT_MAX - 15) elements. The error has
-    an error code only when the result is above Spark's limit. ::
+    a Spark error code only when the result is above Spark's limit. ::
 
         SELECT sequence(1, 5); -- [1, 2, 3, 4, 5]
         SELECT sequence(5, 1); -- [5, 4, 3, 2, 1]
