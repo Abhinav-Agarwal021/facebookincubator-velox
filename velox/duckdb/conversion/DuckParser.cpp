@@ -149,11 +149,12 @@ std::string getTag(const ParsedExpression& expr) {
   return std::to_string(expr.query_location - kSelectPrefix.size());
 }
 
+// Returns a call with the alias and tag of 'expr', the DuckDB node it is built
+// from.
 std::shared_ptr<const core::CallExpr> callExpr(
     std::string name,
     std::vector<core::ExprPtr> params,
-    std::optional<std::string> alias,
-    std::string tag,
+    const ParsedExpression& expr,
     const ParseOptions& options) {
   // DuckDB parser requires IF to have 3 arguments: condition, then-clause, and
   // else-clause. For example, `IF(a > b, 10)` doesn't parse correctly and must
@@ -168,22 +169,17 @@ std::shared_ptr<const core::CallExpr> callExpr(
   return std::make_shared<const core::CallExpr>(
       toFullFunctionName(name, options.functionPrefix),
       std::move(params),
-      std::move(alias),
-      std::move(tag));
+      getAlias(expr),
+      getTag(expr));
 }
 
 std::shared_ptr<const core::CallExpr> callExpr(
     std::string name,
     const core::ExprPtr& param,
-    std::optional<std::string> alias,
-    std::string tag,
+    const ParsedExpression& expr,
     const ParseOptions& options) {
-  std::vector<core::ExprPtr> params = {param};
-  return std::make_shared<const core::CallExpr>(
-      toFullFunctionName(name, options.functionPrefix),
-      std::move(params),
-      std::move(alias),
-      std::move(tag));
+  return callExpr(
+      std::move(name), std::vector<core::ExprPtr>{param}, expr, options);
 }
 
 // Parse a constant (1, 99.8, "string", etc).
@@ -453,11 +449,10 @@ core::ExprPtr parseFunctionExpr(
     auto likeParams = params;
     params.clear();
     params.emplace_back(
-        callExpr("like", std::move(likeParams), {}, getTag(expr), options));
+        callExpr("like", std::move(likeParams), expr, options)->dropAlias());
     func = "not";
   }
-  return callExpr(
-      func, std::move(params), getAlias(expr), getTag(expr), options);
+  return callExpr(func, std::move(params), expr, options);
 }
 
 // Parse a comparison (a > b, a = b, etc).
@@ -470,8 +465,7 @@ core::ExprPtr parseComparisonExpr(
   return callExpr(
       normalizeFuncName(ExpressionTypeToOperator(expr.GetExpressionType())),
       std::move(params),
-      getAlias(expr),
-      getTag(expr),
+      expr,
       options);
 }
 
@@ -485,8 +479,7 @@ core::ExprPtr parseBetweenExpr(
       {parseExpr(*betweenExpr.input, options),
        parseExpr(*betweenExpr.lower, options),
        parseExpr(*betweenExpr.upper, options)},
-      getAlias(expr),
-      getTag(expr),
+      expr,
       options);
 }
 
@@ -522,8 +515,7 @@ core::ExprPtr parseConjunctionExpr(
       params.emplace_back(current);
       params.emplace_back(parseExpr(*conjExpr.children[i], options));
     }
-    current = callExpr(
-        conjName, std::move(params), getAlias(expr), getTag(expr), options);
+    current = callExpr(conjName, std::move(params), expr, options);
   }
   return current;
 }
@@ -607,12 +599,7 @@ core::ExprPtr parseArrayConstructorExpr(
   for (const auto& child : operExpr.children) {
     params.emplace_back(parseExpr(*child, options));
   }
-  return callExpr(
-      "array_constructor",
-      std::move(params),
-      getAlias(expr),
-      getTag(expr),
-      options);
+  return callExpr("array_constructor", std::move(params), expr, options);
 }
 
 // Parses an IN or NOT IN predicate. With 'parseInListAsArray' the value list is
@@ -663,12 +650,11 @@ core::ExprPtr parseInExpr(ParsedExpression& expr, const ParseOptions& options) {
     }
   }
 
-  auto inExpr =
-      callExpr("in", std::move(params), getAlias(expr), getTag(expr), options);
+  auto inExpr = callExpr("in", std::move(params), expr, options);
   // Translate COMPARE_NOT_IN into NOT(IN()).
   return (expr.GetExpressionType() == ExpressionType::COMPARE_IN)
       ? inExpr
-      : callExpr("not", inExpr, std::nullopt, getTag(expr), options);
+      : callExpr("not", inExpr, expr, options)->dropAlias();
 }
 
 // Parses an operator expression: array literals, IN / NOT IN, STRUCT_EXTRACT,
@@ -714,18 +700,15 @@ core::ExprPtr parseOperatorExpr(
   if (expr.GetExpressionType() == ExpressionType::OPERATOR_IS_NOT_NULL) {
     return callExpr(
         "not",
-        callExpr(
-            "is_null", std::move(params), std::nullopt, getTag(expr), options),
-        getAlias(expr),
-        getTag(expr),
+        callExpr("is_null", std::move(params), expr, options)->dropAlias(),
+        expr,
         options);
   }
 
   return callExpr(
       duckOperatorToVelox(expr.GetExpressionType()),
       std::move(params),
-      getAlias(expr),
-      getTag(expr),
+      expr,
       options);
 }
 
@@ -755,8 +738,7 @@ core::ExprPtr parseCaseExpr(
         parseExpr(*check.then_expr, options),
         parseExpr(*caseExpr.else_expr, options),
     };
-    return callExpr(
-        "if", std::move(params), getAlias(expr), getTag(expr), options);
+    return callExpr("if", std::move(params), expr, options);
   }
 
   // Detect simple CASE: DuckDB rewrites `CASE subject WHEN val THEN res` into
@@ -816,8 +798,7 @@ core::ExprPtr parseCaseExpr(
       if (!isNullConstant(elseExpr)) {
         inputs.emplace_back(elseExpr);
       }
-      return callExpr(
-          "case", std::move(inputs), getAlias(expr), getTag(expr), options);
+      return callExpr("case", std::move(inputs), expr, options);
     }
   }
 
@@ -834,8 +815,7 @@ core::ExprPtr parseCaseExpr(
     inputs.emplace_back(elseExpr);
   }
 
-  return callExpr(
-      "switch", std::move(inputs), getAlias(expr), getTag(expr), options);
+  return callExpr("switch", std::move(inputs), expr, options);
 }
 
 // Parse an CAST expression.

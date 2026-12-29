@@ -35,7 +35,7 @@ core::TypedExprPtr tryConstantFold(
     const core::TypedExprPtr& expr,
     core::QueryCtx* queryCtx,
     memory::MemoryPool* pool,
-    const MakeFailExpr& makeFailExpr) {
+    const MakeTaggedFailExpr& makeFailExpr) {
   try {
     if (auto results =
             exec::tryEvaluateConstantExpression(expr, pool, queryCtx, false)) {
@@ -107,7 +107,7 @@ core::TypedExprPtr optimizeNode(
     OptimizeMemo& optimize,
     core::QueryCtx* queryCtx,
     memory::MemoryPool* pool,
-    const MakeFailExpr& makeFailExpr) {
+    const MakeTaggedFailExpr& makeFailExpr) {
   auto result = expr;
   // cast(1 AS BIGINT) -> 1.
   // cast(a AS BIGINT) -> a ; when type(a) == BIGINT.
@@ -151,7 +151,7 @@ core::TypedExprPtr optimize(
     const core::TypedExprPtr& expr,
     core::QueryCtx* queryCtx,
     memory::MemoryPool* pool,
-    const MakeFailExpr& makeFailExpr) {
+    const MakeTaggedFailExpr& makeFailExpr) {
   // Each shared subexpression is optimized once and stays shared.
   OptimizeMemo memo(
       [&](const core::TypedExprPtr& node, OptimizeMemo& optimize) {

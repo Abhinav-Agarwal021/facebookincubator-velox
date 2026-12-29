@@ -586,7 +586,7 @@ TEST(DuckParserTest, alias) {
 
 // The tag is the offset of the node in the expression text, not in the SQL
 // query DuckDB parses it in.
-TEST(DuckParserTest, tagWithQueryLocation) {
+TEST(DuckParserTest, tag) {
   const auto parse = [](const std::string& sql) {
     return toTaggedString(parseExpr(sql));
   };

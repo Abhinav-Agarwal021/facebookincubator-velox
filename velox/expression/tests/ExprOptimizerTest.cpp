@@ -47,7 +47,7 @@ class ExprOptimizerTest : public functions::test::FunctionBaseTest {
 
   core::TypedExprPtr optimize(
       const core::TypedExprPtr& expr,
-      const MakeFailExpr& makeFailExpr = nullptr) {
+      const MakeTaggedFailExpr& makeFailExpr = nullptr) {
     return expression::optimize(expr, queryCtx_.get(), pool(), makeFailExpr);
   }
 
@@ -67,7 +67,7 @@ class ExprOptimizerTest : public functions::test::FunctionBaseTest {
       const std::string& input,
       const std::string& expected,
       const RowTypePtr& type = ROW({}),
-      const MakeFailExpr& makeFailExpr = nullptr,
+      const MakeTaggedFailExpr& makeFailExpr = nullptr,
       const std::string& evalError = "") {
     const auto typedExpr = makeTypedExpr(input, type);
     auto optimized = optimize(typedExpr, makeFailExpr);
@@ -96,7 +96,7 @@ class ExprOptimizerTest : public functions::test::FunctionBaseTest {
       const core::TypedExprPtr& typedExpr,
       const core::TypedExprPtr& expectedTypedExpr,
       const RowTypePtr& type = ROW({}),
-      const MakeFailExpr& makeFailExpr = nullptr,
+      const MakeTaggedFailExpr& makeFailExpr = nullptr,
       const std::string& evalError = "") {
     auto optimized = optimize(typedExpr, makeFailExpr);
     SCOPED_TRACE(
@@ -496,7 +496,7 @@ TEST_F(ExprOptimizerTest, makeFailExpr) {
   auto assertPrestoFailExpr = [&](const std::string& expression,
                                   const std::string& expected,
                                   const RowTypePtr& type) {
-    const static MakeFailExpr prestoFailExpr =
+    const static MakeTaggedFailExpr prestoFailExpr =
         [&](const std::string& error,
             const TypePtr& type,
             std::string_view /*tag*/) -> core::TypedExprPtr {
@@ -548,7 +548,7 @@ TEST_F(ExprOptimizerTest, makeFailExpr) {
 
 // The replacement for an expression that fails to fold gets its tag.
 TEST_F(ExprOptimizerTest, makeFailExprTag) {
-  const MakeFailExpr makeFailExpr =
+  const MakeTaggedFailExpr makeFailExpr =
       [&](const std::string& error,
           const TypePtr& type,
           std::string_view tag) -> core::TypedExprPtr {
@@ -594,6 +594,31 @@ TEST_F(ExprOptimizerTest, makeFailExprTag) {
     EXPECT_EQ(properties->tag, "divide");
   }
 }
+
+#ifdef VELOX_ENABLE_BACKWARD_COMPATIBILITY
+// The legacy callback replaces the expression that fails to fold. An empty
+// callback, nullptr or no callback leaves it unchanged.
+TEST_F(ExprOptimizerTest, legacyMakeFailExpr) {
+  const MakeFailExpr makeFailExpr =
+      [&](const std::string& error, const TypePtr& type) -> core::TypedExprPtr {
+    return makeTypedExpr(
+        fmt::format("cast(fail('{}') AS {})", error, type->toString()),
+        ROW({}));
+  };
+
+  const auto expr = makeTypedExpr("0 / 0", ROW({}));
+  const auto expected =
+      makeTypedExpr("cast(fail('division by zero') AS BIGINT)", ROW({}));
+  const auto queryCtxPtr = core::QueryCtx::create();
+  auto* queryCtx = queryCtxPtr.get();
+  EXPECT_TRUE(
+      *expression::optimize(expr, queryCtx, pool(), makeFailExpr) == *expected);
+  EXPECT_TRUE(
+      *expression::optimize(expr, queryCtx, pool(), MakeFailExpr{}) == *expr);
+  EXPECT_TRUE(*expression::optimize(expr, queryCtx, pool(), nullptr) == *expr);
+  EXPECT_TRUE(*expression::optimize(expr, queryCtx, pool()) == *expr);
+}
+#endif // VELOX_ENABLE_BACKWARD_COMPATIBILITY
 
 TEST_F(ExprOptimizerTest, nullIfConstantFolding) {
   auto emptyRow = ROW({});
