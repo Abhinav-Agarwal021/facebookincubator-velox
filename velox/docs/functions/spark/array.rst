@@ -306,8 +306,7 @@ Array Functions
     Returns an element of the array at the specified 0-based ``index``.
     ``index`` must be of an integral type. Corresponds to Spark's
     ``array[index]``: when ``index`` is negative or points outside of the array
-    boundaries, returns NULL, or throws an error with the error code
-    ``SPARK:INVALID_ARRAY_INDEX`` if Spark ANSI mode is enabled
+    boundaries, returns NULL, or throws an error if Spark ANSI mode is enabled
     (``spark.ansi_enabled``). Spark's ``get(array, index)`` never throws and
     corresponds to :spark:func:`get`. ::
 
@@ -316,6 +315,9 @@ Array Functions
         SELECT get_array_item(array(1, 2, 3), -1); -- NULL, or error in ANSI mode
         SELECT get_array_item(array(1, 2, 3), NULL); -- NULL
         SELECT get_array_item(array(1, 2, NULL), 2); -- NULL
+
+    :Error codes:
+        * ``SPARK:INVALID_ARRAY_INDEX``: ``index`` is negative or points outside of the array boundaries, with ANSI mode enabled.
 
 .. spark:function:: in(value, array(E)) -> boolean
 
