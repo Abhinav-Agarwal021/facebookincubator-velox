@@ -47,7 +47,7 @@ Status invalidArrayIndexError(int64_t index, vector_size_t arraySize) {
 template <bool failOnError>
 class ArrayGetFunction : public SubscriptImpl<
                              /* allowNegativeIndices */ !failOnError,
-                             /* nullOnNegativeIndices */ !failOnError,
+                             /* nullOnIndicesBelowStart */ !failOnError,
                              /* allowOutOfBound */ !failOnError,
                              /* indexStartsAtOne */ false> {
  public:
