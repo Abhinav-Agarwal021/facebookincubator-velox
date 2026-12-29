@@ -17,6 +17,7 @@
 #pragma once
 
 #include <memory>
+#include <string_view>
 #include "velox/expression/ComplexViewTypes.h"
 #include "velox/expression/Expr.h"
 #include "velox/expression/VectorFunction.h"
@@ -229,9 +230,9 @@ template <
     bool indexStartsAtOne>
 class SubscriptImpl : public exec::Subscript {
  public:
-  explicit SubscriptImpl(bool allowCaching, std::string errorCode = {})
+  explicit SubscriptImpl(bool allowCaching, std::string_view errorCode = {})
       : mapSubscript_(detail::MapSubscript(allowCaching)),
-        errorCode_(std::move(errorCode)) {}
+        errorCode_(errorCode) {}
 
   void apply(
       const SelectivityVector& rows,

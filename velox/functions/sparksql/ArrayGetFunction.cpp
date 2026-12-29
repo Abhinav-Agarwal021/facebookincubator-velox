@@ -41,7 +41,7 @@ class ArrayGetFunction : public SubscriptImpl<
   ArrayGetFunction()
       : SubscriptImpl<!failOnError, !failOnError, !failOnError, false>(
             false,
-            std::string(spark_error_code::kInvalidArrayIndex)) {}
+            spark_error_code::kInvalidArrayIndex) {}
 
   static std::vector<std::shared_ptr<exec::FunctionSignature>> signatures() {
     std::vector<std::shared_ptr<exec::FunctionSignature>> signatures;

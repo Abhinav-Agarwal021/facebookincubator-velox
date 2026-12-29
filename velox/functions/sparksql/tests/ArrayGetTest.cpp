@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <gmock/gmock.h>
 #include <optional>
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/functions/sparksql/SparkErrorCodes.h"
@@ -117,13 +118,15 @@ TEST_F(ArrayGetTest, getArrayItem) {
   {
     ScopedThreadSkipErrorDetails skipErrorDetails;
     for (const auto index : {-1, 3}) {
-      try {
-        getArrayItem(index);
-        FAIL() << "Expected an exception for index " << index;
-      } catch (const VeloxUserError& e) {
-        EXPECT_EQ(e.errorCode(), error_code::kInvalidArgument);
-        EXPECT_EQ(e.message(), "");
-      }
+      EXPECT_THAT(
+          [&] { getArrayItem(index); },
+          ::testing::Throws<VeloxUserError>(::testing::AllOf(
+              ::testing::Property(
+                  &VeloxUserError::message, ::testing::IsEmpty()),
+              ::testing::Property(
+                  &VeloxUserError::errorCode,
+                  ::testing::Eq(error_code::kInvalidArgument)))))
+          << "index " << index;
     }
   }
 
