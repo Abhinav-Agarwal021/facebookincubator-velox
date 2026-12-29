@@ -17,6 +17,7 @@
 #include <glog/logging.h>
 #include <gtest/gtest.h>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <tuple>
 
@@ -889,7 +890,10 @@ TEST_F(MapWriterTest, reserveLargeSize) {
   vectorWriter.commit(true);
   VELOX_ASSERT_THROW(
       mapWriter.reserve(std::numeric_limits<vector_size_t>::max()),
-      "Array or map writer size exceeds the maximum vector size");
+      "Total number of map entries exceeds the maximum vector size");
+  VELOX_ASSERT_THROW(
+      mapWriter.resize(int64_t{std::numeric_limits<vector_size_t>::max()} + 1),
+      "Total number of map entries exceeds the maximum vector size");
 }
 
 } // namespace

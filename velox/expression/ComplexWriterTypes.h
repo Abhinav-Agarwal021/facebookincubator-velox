@@ -18,7 +18,6 @@
 #include <folly/Likely.h>
 #include <algorithm>
 #include <cinttypes>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -29,6 +28,7 @@
 #include <utility>
 #include <variant>
 
+#include "velox/common/base/BitUtil.h"
 #include "velox/common/base/Exceptions.h"
 #include "velox/core/CoreTypeSystem.h"
 #include "velox/core/Metaprogramming.h"
@@ -113,21 +113,6 @@ template <typename V>
 bool constexpr requires_commit =
     !provide_std_interface<V> || std::is_same_v<bool, V>;
 
-namespace detail {
-// Returns the capacity to reserve in the child vectors of an array or map
-// writer that must hold 'size' entries: 'size' rounded up to a power of two,
-// capped at the largest vector size.
-inline vector_size_t complexWriterCapacity(int64_t size) {
-  constexpr auto kMaxSize = std::numeric_limits<vector_size_t>::max();
-  VELOX_CHECK_LE(
-      size,
-      kMaxSize,
-      "Array or map writer size exceeds the maximum vector size");
-  return static_cast<vector_size_t>(
-      std::min<double>(std::pow(2, std::ceil(std::log2(size))), kMaxSize));
-}
-} // namespace detail
-
 // The object passed to the simple function interface that represent a single
 // array entry.
 template <typename V>
@@ -139,12 +124,17 @@ class ArrayWriter {
 
  public:
   // Note: size is with respect to the current size of this array being written.
-  void reserve(vector_size_t size) {
-    const int64_t currentSize = static_cast<int64_t>(size) + valuesOffset_;
+  void reserve(int64_t size) {
+    const int64_t currentSize = size + valuesOffset_;
 
     if (UNLIKELY(currentSize > elementsVectorCapacity_)) {
-      const vector_size_t childCapacity =
-          detail::complexWriterCapacity(currentSize);
+      constexpr auto kMaxSize = std::numeric_limits<vector_size_t>::max();
+      VELOX_CHECK_LE(
+          currentSize,
+          kMaxSize,
+          "Total number of array elements exceeds the maximum vector size");
+      const auto childCapacity = static_cast<vector_size_t>(
+          std::min<uint64_t>(bits::nextPowerOfTwo(currentSize), kMaxSize));
       childWriter_->ensureSize(childCapacity);
 
       // Only update capacity_ after the writer has been successfully resized
@@ -156,7 +146,7 @@ class ArrayWriter {
 
   // Add a new not null item to the array, increasing its size by 1.
   element_t& add_item() {
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     auto index = valuesOffset_ + length_ - 1;
 
     if constexpr (!requires_commit<V>) {
@@ -208,7 +198,7 @@ class ArrayWriter {
 
   // Add a new null item to the array.
   void add_null() {
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     auto index = valuesOffset_ + length_ - 1;
     elementsVector()->setNull(index, true);
     // Note: no need to commit the null item.
@@ -235,7 +225,7 @@ class ArrayWriter {
   }
 
   // 'size' is with respect to the current size of the array being written.
-  void resize(vector_size_t size) {
+  void resize(int64_t size) {
     commitMostRecentChildItem();
     reserve(size);
     length_ = size;
@@ -247,21 +237,21 @@ class ArrayWriter {
   void push_back(element_t value) {
     static_assert(
         provide_std_interface<V>, "push_back not allowed for this array");
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     back() = value;
   }
 
   void push_back(std::nullopt_t) {
     static_assert(
         provide_std_interface<V>, "push_back not allowed for this array");
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     back() = std::nullopt;
   }
 
   void push_back(const std::optional<element_t>& value) {
     static_assert(
         provide_std_interface<V>, "push_back not allowed for this array");
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     back() = value;
   }
 
@@ -361,7 +351,7 @@ class ArrayWriter {
     VELOX_DCHECK_NE(sourceArray.elementKind(), TypeKind::VARCHAR);
 
     auto start = length_ + valuesOffset_;
-    resize(length_ + sourceArray.size());
+    resize(int64_t{length_} + sourceArray.size());
     auto* flatOutput =
         elementsVector()
             ->template asUnchecked<FlatVector<
@@ -445,7 +435,7 @@ class ArrayWriter {
       flatOutput->acquireSharedStringBuffers(vector);
     }
     auto start = length_ + valuesOffset_;
-    resize(length_ + sourceArray.size());
+    resize(int64_t{length_} + sourceArray.size());
     flatOutput->clearNulls(start, start + sourceArray.size());
 
     auto* outputData = flatOutput->mutableRawValues();
@@ -509,7 +499,7 @@ class ArrayWriter {
         this->elementsVector()->template asUnchecked<FlatVector<bool>>();
 
     auto start = length_ + valuesOffset_;
-    resize(length_ + sourceArray.size());
+    resize(int64_t{length_} + sourceArray.size());
     for (const auto& element : sourceArray) {
       if (element.has_value()) {
         if constexpr (isGenericType<V>::value) {
@@ -526,7 +516,7 @@ class ArrayWriter {
 
   template <typename Input>
   void addItemsGeneralSlowPath(const Input& sourceArray) {
-    reserve(size() + sourceArray.size());
+    reserve(int64_t{size()} + sourceArray.size());
     for (const auto& item : sourceArray) {
       if (item.has_value()) {
         auto& writer = add_item();
@@ -625,12 +615,17 @@ class MapWriter {
 
  public:
   // `size` is with respect to the current size of the map being written.
-  void reserve(vector_size_t size) {
-    const int64_t currentSize = static_cast<int64_t>(size) + innerOffset_;
+  void reserve(int64_t size) {
+    const int64_t currentSize = size + innerOffset_;
 
     if (UNLIKELY(currentSize > capacity_)) {
-      const vector_size_t childCapacity =
-          detail::complexWriterCapacity(currentSize);
+      constexpr auto kMaxSize = std::numeric_limits<vector_size_t>::max();
+      VELOX_CHECK_LE(
+          currentSize,
+          kMaxSize,
+          "Total number of map entries exceeds the maximum vector size");
+      const auto childCapacity = static_cast<vector_size_t>(
+          std::min<uint64_t>(bits::nextPowerOfTwo(currentSize), kMaxSize));
 
       keysWriter_->ensureSize(childCapacity);
       valuesWriter_->ensureSize(childCapacity);
@@ -644,13 +639,13 @@ class MapWriter {
 
   // Add a new not null item to the map, increasing its size by 1.
   std::tuple<key_element_t&, value_element_t&> add_item() {
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     return std::tie(lastKeyWriter(), lastValueWriter());
   }
 
   // Add a new null value, return the key writer.
   key_element_t& add_null() {
-    resize(length_ + 1);
+    resize(int64_t{length_} + 1);
     valuesVector_->setNull(indexOfLast(), true);
     return lastKeyWriter();
   }
@@ -718,7 +713,7 @@ class MapWriter {
   }
 
   // 'size' is with respect to the current size of the array being written.
-  void resize(vector_size_t size) {
+  void resize(int64_t size) {
     commitMostRecentChildItem();
     reserve(size);
     length_ = size;
