@@ -583,14 +583,20 @@ TEST(DuckParserTest, alias) {
       parseExpr("cast(a AS DOUBLE) AS a_double")->toString());
   EXPECT_EQ("\"a\" AS b", parseExpr("a AS b")->toString());
 
-  // A node that becomes several calls sets its alias once.
-  for (const auto* sql :
-       {"a NOT LIKE 'x' AS s", "a NOT IN (1, 2) AS s", "a IS NOT NULL AS s"}) {
+  // A node that becomes several calls sets its alias once. NOT IN sets it on
+  // the inner call.
+  for (const auto& [sql, onRoot] : std::vector<std::pair<std::string, bool>>{
+           {"a NOT LIKE 'x' AS s", true},
+           {"a NOT IN (1, 2) AS s", false},
+           {"a IS NOT NULL AS s", true}}) {
     SCOPED_TRACE(sql);
-    const auto text = parseExpr(sql)->toString();
-    const auto pos = text.find(" AS s");
-    ASSERT_NE(pos, std::string::npos);
-    EXPECT_EQ(text.find(" AS s", pos + 1), std::string::npos) << text;
+    const auto expr = parseExpr(sql);
+    ASSERT_EQ(expr->inputs().size(), 1);
+    EXPECT_EQ(
+        expr->alias(), onRoot ? std::optional<std::string>("s") : std::nullopt);
+    EXPECT_EQ(
+        expr->inputs()[0]->alias(),
+        onRoot ? std::nullopt : std::optional<std::string>("s"));
   }
 }
 

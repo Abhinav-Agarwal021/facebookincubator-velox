@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include "velox/core/Expressions.h"
@@ -28,8 +29,12 @@ namespace {
 // each expression with its offset in the SQL text.
 class ExprTagTest : public functions::test::FunctionBaseTest {
  protected:
-  // Asserts that evaluating 'exprSet' over data_ fails with 'expectedTag'.
-  void assertErrorTag(ExprSet& exprSet, const std::string& expectedTag) {
+  // Asserts that evaluating 'exprSet' over data_ fails with an error that
+  // contains 'expectedError' and reports 'expectedTag'.
+  void assertErrorTag(
+      ExprSet& exprSet,
+      const std::string& expectedTag,
+      const std::string& expectedError) {
     try {
       evaluate(exprSet, data_);
       FAIL() << "Expected an exception";
@@ -38,6 +43,7 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
           dynamic_cast<const ExpressionExceptionProperties*>(
               e.properties().get());
       ASSERT_NE(properties, nullptr);
+      ASSERT_THAT(e.message(), ::testing::HasSubstr(expectedError));
       ASSERT_EQ(properties->tag, expectedTag);
     }
   }
@@ -46,7 +52,8 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
   // compilation. Without it the compiler sees the expression as is.
   void assertExprErrorTag(
       const core::TypedExprPtr& expr,
-      const std::string& expectedTag) {
+      const std::string& expectedTag,
+      const std::string& expectedError = kDivideByZero) {
     for (const bool enableConstantFolding : {true, false}) {
       SCOPED_TRACE(
           fmt::format(
@@ -54,15 +61,16 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
               expr->toString(),
               enableConstantFolding));
       ExprSet exprSet({expr}, &execCtx_, enableConstantFolding);
-      assertErrorTag(exprSet, expectedTag);
+      assertErrorTag(exprSet, expectedTag, expectedError);
     }
   }
 
   void assertSqlErrorTag(
       const std::string& sql,
-      const std::string& expectedTag) {
+      const std::string& expectedTag,
+      const std::string& expectedError = kDivideByZero) {
     SCOPED_TRACE(sql);
-    assertExprErrorTag(parse(sql), expectedTag);
+    assertExprErrorTag(parse(sql), expectedTag, expectedError);
   }
 
   core::TypedExprPtr parse(const std::string& sql) {
@@ -82,6 +90,9 @@ class ExprTagTest : public functions::test::FunctionBaseTest {
     return std::make_shared<core::CallTypedExpr>(
         BIGINT(), std::vector<core::TypedExprPtr>{input}, "abs", "abs");
   }
+
+  static constexpr const char* kDivideByZero = "Cannot divide by 0";
+  static constexpr const char* kCastError = "Cannot cast VARCHAR 'x' to BIGINT";
 
   // c0 % c1 fails on every row: c1 is 0.
   const RowVectorPtr data_ = makeRowVector({
@@ -113,7 +124,7 @@ TEST_F(ExprTagTest, specialForms) {
 
   // A cast that fails reports its own tag. A cast to the type of its input
   // compiles to the input, which keeps its own tag.
-  assertExprErrorTag(castC2("cast"), "cast");
+  assertExprErrorTag(castC2("cast"), "cast", kCastError);
   assertExprErrorTag(
       std::make_shared<core::CastTypedExpr>(BIGINT(), parse("c0 % c1"), false),
       "3");
@@ -123,7 +134,8 @@ TEST_F(ExprTagTest, specialForms) {
           "plus",
           std::make_shared<core::FieldAccessTypedExpr>(BIGINT(), "c0"),
           castC2("cast")),
-      "cast");
+      "cast",
+      kCastError);
 }
 
 // An expression without a tag reports no tag, also under a tagged parent.
@@ -135,15 +147,16 @@ TEST_F(ExprTagTest, untagged) {
           std::make_shared<core::FieldAccessTypedExpr>(BIGINT(), "c0"),
           std::make_shared<core::FieldAccessTypedExpr>(BIGINT(), "c1")),
       "");
-  assertExprErrorTag(castC2(), "");
-  assertExprErrorTag(abs(castC2()), "");
+  assertExprErrorTag(castC2(), "", kCastError);
+  assertExprErrorTag(abs(castC2()), "", kCastError);
   assertExprErrorTag(
       abs(std::make_shared<core::CallTypedExpr>(
           BIGINT(),
           "subscript",
           parse("array[c0]"),
           std::make_shared<core::ConstantTypedExpr>(BIGINT(), 2LL))),
-      "");
+      "",
+      "Array subscript index out of bounds");
 }
 
 // A rewrite keeps the tag of the expression it replaces.
@@ -159,7 +172,7 @@ TEST_F(ExprTagTest, rewrites) {
       &execCtx_,
       /*enableConstantFolding=*/true);
   ASSERT_EQ(exprSet.exprs()[0]->name(), "$internal$split_to_map");
-  assertErrorTag(exprSet, "0");
+  assertErrorTag(exprSet, "0", "No delimiter found");
 }
 
 // Expressions that differ only in their tags are compiled once. The one
@@ -169,7 +182,7 @@ TEST_F(ExprTagTest, deduplication) {
   const auto& inputs = exprSet.exprs()[0]->inputs();
   ASSERT_EQ(inputs[0], inputs[1]);
   ASSERT_EQ(inputs[0]->tag(), "3");
-  assertErrorTag(exprSet, "3");
+  assertErrorTag(exprSet, "3", kDivideByZero);
 }
 
 } // namespace
