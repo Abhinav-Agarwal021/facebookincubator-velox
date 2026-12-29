@@ -16,9 +16,12 @@
 
 #pragma once
 #include <folly/Likely.h>
+#include <algorithm>
 #include <cinttypes>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <tuple>
@@ -110,6 +113,21 @@ template <typename V>
 bool constexpr requires_commit =
     !provide_std_interface<V> || std::is_same_v<bool, V>;
 
+namespace detail {
+// Returns the capacity to reserve in the child vectors of an array or map
+// writer that must hold 'size' entries: 'size' rounded up to a power of two,
+// capped at the largest vector size.
+inline vector_size_t complexWriterCapacity(int64_t size) {
+  constexpr auto kMaxSize = std::numeric_limits<vector_size_t>::max();
+  VELOX_CHECK_LE(
+      size,
+      kMaxSize,
+      "Array or map writer size exceeds the maximum vector size");
+  return static_cast<vector_size_t>(
+      std::min<double>(std::pow(2, std::ceil(std::log2(size))), kMaxSize));
+}
+} // namespace detail
+
 // The object passed to the simple function interface that represent a single
 // array entry.
 template <typename V>
@@ -122,11 +140,11 @@ class ArrayWriter {
  public:
   // Note: size is with respect to the current size of this array being written.
   void reserve(vector_size_t size) {
-    auto currentSize = size + valuesOffset_;
+    const int64_t currentSize = static_cast<int64_t>(size) + valuesOffset_;
 
     if (UNLIKELY(currentSize > elementsVectorCapacity_)) {
       const vector_size_t childCapacity =
-          std::pow(2, std::ceil(std::log2(currentSize)));
+          detail::complexWriterCapacity(currentSize);
       childWriter_->ensureSize(childCapacity);
 
       // Only update capacity_ after the writer has been successfully resized
@@ -608,11 +626,11 @@ class MapWriter {
  public:
   // `size` is with respect to the current size of the map being written.
   void reserve(vector_size_t size) {
-    auto currentSize = size + innerOffset_;
+    const int64_t currentSize = static_cast<int64_t>(size) + innerOffset_;
 
     if (UNLIKELY(currentSize > capacity_)) {
       const vector_size_t childCapacity =
-          std::pow(2, std::ceil(std::log2(currentSize)));
+          detail::complexWriterCapacity(currentSize);
 
       keysWriter_->ensureSize(childCapacity);
       valuesWriter_->ensureSize(childCapacity);

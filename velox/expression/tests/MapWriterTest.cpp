@@ -874,5 +874,23 @@ DEBUG_ONLY_TEST_F(MapWriterTest, resizeErrorHandling) {
   VELOX_CHECK_EQ(valuesVector->size(), 4);
 }
 
+TEST_F(MapWriterTest, reserveLargeSize) {
+  // The pool cap rejects a large allocation if the size check fails to fire.
+  auto rootPool = memory::memoryManager()->addRootPool("", 1 << 20);
+  auto leafPool = rootPool->addLeafChild("");
+  auto result = BaseVector::create(MAP(BIGINT(), BIGINT()), 1, leafPool.get());
+  exec::VectorWriter<Map<int64_t, int64_t>> vectorWriter;
+  vectorWriter.init(*result->as<MapVector>());
+  vectorWriter.setOffset(0);
+  auto& mapWriter = vectorWriter.current();
+
+  // A total above the maximum vector size fails instead of wrapping around.
+  mapWriter.add_item() = std::make_tuple(1, 1);
+  vectorWriter.commit(true);
+  VELOX_ASSERT_THROW(
+      mapWriter.reserve(std::numeric_limits<vector_size_t>::max()),
+      "Array or map writer size exceeds the maximum vector size");
+}
+
 } // namespace
 } // namespace facebook::velox

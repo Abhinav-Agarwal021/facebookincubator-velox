@@ -1141,5 +1141,27 @@ DEBUG_ONLY_TEST_F(ArrayWriterTest, resizeErrorHandling) {
   VELOX_CHECK_EQ(elementsVector->size(), 2);
 }
 
+TEST_F(ArrayWriterTest, reserveLargeSize) {
+  // The pool cap rejects the large allocations below.
+  auto rootPool = memory::memoryManager()->addRootPool("", 1 << 20);
+  auto leafPool = rootPool->addLeafChild("");
+  auto result = BaseVector::create(ARRAY(BIGINT()), 1, leafPool.get());
+  exec::VectorWriter<Array<int64_t>> vectorWriter;
+  vectorWriter.init(*result->as<ArrayVector>());
+  vectorWriter.setOffset(0);
+  auto& arrayWriter = vectorWriter.current();
+
+  // More than 2^30 elements reserve the maximum vector size.
+  VELOX_ASSERT_THROW(
+      arrayWriter.reserve((1 << 30) + 1), "Exceeded memory pool capacity");
+
+  // A total above the maximum vector size fails instead of wrapping around.
+  arrayWriter.add_item() = 1;
+  vectorWriter.commit(true);
+  VELOX_ASSERT_THROW(
+      arrayWriter.reserve(std::numeric_limits<vector_size_t>::max()),
+      "Array or map writer size exceeds the maximum vector size");
+}
+
 } // namespace
 } // namespace facebook::velox
