@@ -142,7 +142,7 @@ ExprPtr AtLeastNNonNullsCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool trackCpuUsage,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_USER_CHECK_GT(
       compiledChildren.size(),
       1,
@@ -164,7 +164,7 @@ ExprPtr AtLeastNNonNullsCallToSpecialForm::constructSpecialForm(
       !constVector->isNullAt(0), "The first parameter should not be null.");
   const int32_t n = constVector->valueAt(0);
   return std::make_shared<AtLeastNNonNullsExpr>(
-      type, trackCpuUsage, std::move(compiledChildren), n, tag);
+      type, trackCpuUsage, std::move(compiledChildren), n, std::string(tag));
 }
 
 exec::SpecialFormSignatures AtLeastNNonNullsCallToSpecialForm::signatures()

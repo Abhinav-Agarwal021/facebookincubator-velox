@@ -20,6 +20,7 @@
 #include "velox/core/Expressions.h"
 #include "velox/expression/ExprOptimizer.h"
 #include "velox/expression/ExprRewriteRegistry.h"
+#include "velox/expression/ExpressionExceptionProperties.h"
 #include "velox/functions/prestosql/registration/RegistrationFunctions.h"
 #include "velox/functions/prestosql/tests/utils/FunctionBaseTest.h"
 #include "velox/functions/prestosql/types/JsonType.h"
@@ -497,7 +498,8 @@ TEST_F(ExprOptimizerTest, makeFailExpr) {
                                   const RowTypePtr& type) {
     const static MakeFailExpr prestoFailExpr =
         [&](const std::string& error,
-            const TypePtr& type) -> core::TypedExprPtr {
+            const TypePtr& type,
+            std::string_view /*tag*/) -> core::TypedExprPtr {
       return makeTypedExpr(
           fmt::format("cast(fail('{}') AS {})", error, type->toString()),
           ROW({}));
@@ -542,6 +544,55 @@ TEST_F(ExprOptimizerTest, makeFailExpr) {
           "CASE 1234 WHEN a + 5 THEN 2 WHEN {} THEN 2 ELSE 3 END",
           prestoFailCall()),
       ROW({"a"}, {BIGINT()}));
+}
+
+// The replacement for an expression that fails to fold gets its tag.
+TEST_F(ExprOptimizerTest, makeFailExprTag) {
+  const MakeFailExpr makeFailExpr =
+      [&](const std::string& error,
+          const TypePtr& type,
+          std::string_view tag) -> core::TypedExprPtr {
+    const auto fail = makeTypedExpr(fmt::format("fail('{}')", error), ROW({}));
+    return std::make_shared<core::CastTypedExpr>(
+        type,
+        std::make_shared<core::CallTypedExpr>(
+            fail->type(), fail->inputs(), "fail", std::string(tag)),
+        false,
+        std::string(tag));
+  };
+
+  const auto rowType = ROW({"a"}, {BIGINT()});
+  const auto divide = std::make_shared<core::CallTypedExpr>(
+      BIGINT(),
+      std::vector<core::TypedExprPtr>{
+          makeTypedExpr("1", rowType), makeTypedExpr("0", rowType)},
+      "divide",
+      "divide");
+  const auto plus = std::make_shared<core::CallTypedExpr>(
+      BIGINT(),
+      std::vector<core::TypedExprPtr>{makeTypedExpr("a", rowType), divide},
+      "plus",
+      "plus");
+
+  const auto optimized = optimize(plus, makeFailExpr);
+  ASSERT_EQ(optimized->tag(), "plus");
+  const auto& replacement = optimized->inputs()[1];
+  ASSERT_TRUE(replacement->isCastKind());
+  EXPECT_EQ(replacement->tag(), "divide");
+  EXPECT_EQ(replacement->inputs()[0]->tag(), "divide");
+
+  // Evaluating the replacement reports the tag of the expression that failed.
+  const auto data = makeRowVector({"a"}, {makeFlatVector<int64_t>({1})});
+  try {
+    evaluate(optimized, data);
+    FAIL() << "Expected an error";
+  } catch (const VeloxUserError& e) {
+    EXPECT_NE(e.message().find("division by zero"), std::string::npos);
+    const auto* properties = dynamic_cast<const ExpressionExceptionProperties*>(
+        e.properties().get());
+    ASSERT_NE(properties, nullptr);
+    EXPECT_EQ(properties->tag, "divide");
+  }
 }
 
 TEST_F(ExprOptimizerTest, nullIfConstantFolding) {

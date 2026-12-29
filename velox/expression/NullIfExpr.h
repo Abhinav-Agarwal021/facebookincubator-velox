@@ -43,7 +43,7 @@ class NullIfExpr : public SpecialForm {
       const TypePtr& commonType,
       bool trackCpuUsage,
       const core::QueryConfig& config,
-      const std::string& tag);
+      std::string_view tag);
 
   void evalSpecialForm(
       const SelectivityVector& rows,

@@ -603,7 +603,6 @@ TEST_F(ArraySortTest, lambda) {
 // The rewrite keeps the tags of the call, the lambda and the expression it
 // sorts by.
 TEST_F(ArraySortTest, rewriteTag) {
-  options_.tagWithQueryLocation = true;
   const auto call = makeTypedExpr(
       "array_sort(c0, (x, y) -> if(length(x) < length(y), -1, "
       "if(length(x) > length(y), 1, 0)))",

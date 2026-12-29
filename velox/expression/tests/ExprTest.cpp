@@ -3094,13 +3094,8 @@ TEST_P(ParameterizedExprTest, exceptionTag) {
     assertExprErrorTag(parseExpression(sql, rowType), expectedTag);
   };
 
-  // c0 % c1 fails on every row: c1 is 0. Without the option there is no tag.
-  assertSqlErrorTag("c0 % c1", "");
-
-  options_.tagWithQueryLocation = true;
-
-  // Top-level and nested expressions. The tag is the one of the expression
-  // that throws, not of its parent.
+  // c0 % c1 fails on every row: c1 is 0. Top-level and nested expressions. The
+  // tag is the one of the expression that throws, not of its parent.
   assertSqlErrorTag("c0 % c1", "3");
   assertSqlErrorTag("c0 + c0 % c1", "8");
   assertSqlErrorTag("abs(c0 % c1)", "7");
@@ -3123,28 +3118,51 @@ TEST_P(ParameterizedExprTest, exceptionTag) {
   // Lambda bodies.
   assertSqlErrorTag("transform(array[c0], x -> x % c1)", "28");
 
-  // DuckDB records no location for casts, so a cast parsed from SQL has no
-  // tag. A cast to the type of its input compiles to the input, which keeps
-  // its own tag.
-  assertSqlErrorTag("cast(c2 AS bigint)", "");
-  assertSqlErrorTag("cast(c0 % c1 AS bigint)", "8");
+  const auto c0 = std::make_shared<core::FieldAccessTypedExpr>(BIGINT(), "c0");
+  const auto c2 = std::make_shared<core::FieldAccessTypedExpr>(VARCHAR(), "c2");
+  const auto abs = [](const core::TypedExprPtr& input) {
+    return std::make_shared<core::CallTypedExpr>(
+        BIGINT(), std::vector<core::TypedExprPtr>{input}, "abs", "abs");
+  };
 
-  // An expression without a tag does not report the tag of its parent.
-  assertSqlErrorTag("abs(cast(c2 AS bigint))", "");
-  assertSqlErrorTag("abs((array[c0])[2])", "");
+  // An expression without a tag reports no tag.
+  assertExprErrorTag(
+      std::make_shared<core::CallTypedExpr>(
+          BIGINT(),
+          "mod",
+          c0,
+          std::make_shared<core::FieldAccessTypedExpr>(BIGINT(), "c1")),
+      "");
 
-  // A cast that fails reports its own tag.
-  const auto c2 = parseExpression("c2", rowType);
+  // A cast that fails reports its own tag. A cast to the type of its input
+  // compiles to the input, which keeps its own tag.
+  assertExprErrorTag(
+      std::make_shared<core::CastTypedExpr>(BIGINT(), c2, false), "");
   assertExprErrorTag(
       std::make_shared<core::CastTypedExpr>(BIGINT(), c2, false, "cast"),
       "cast");
   assertExprErrorTag(
+      std::make_shared<core::CastTypedExpr>(
+          BIGINT(), parseExpression("c0 % c1", rowType), false),
+      "3");
+  assertExprErrorTag(
       std::make_shared<core::CallTypedExpr>(
           BIGINT(),
           "plus",
-          parseExpression("c0", rowType),
+          c0,
           std::make_shared<core::CastTypedExpr>(BIGINT(), c2, false, "cast")),
       "cast");
+
+  // An expression without a tag does not report the tag of its parent.
+  assertExprErrorTag(
+      abs(std::make_shared<core::CastTypedExpr>(BIGINT(), c2, false)), "");
+  assertExprErrorTag(
+      abs(std::make_shared<core::CallTypedExpr>(
+          BIGINT(),
+          "subscript",
+          parseExpression("array[c0]", rowType),
+          std::make_shared<core::ConstantTypedExpr>(BIGINT(), 2LL))),
+      "");
 
   // A rewrite keeps the tag of the expression it replaces: constant folding
   // rewrites split_to_map with a lambda to $internal$split_to_map.

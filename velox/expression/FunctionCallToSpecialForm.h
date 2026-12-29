@@ -78,7 +78,7 @@ class FunctionCallToSpecialForm {
       std::vector<ExprPtr>&& compiledChildren,
       bool trackCpuUsage,
       const core::QueryConfig& config,
-      const std::string& tag) = 0;
+      std::string_view tag) = 0;
 
   /// Returns the properties of a call to this form as a whole.
   /// velox::isDeterministic and velox::isDefaultNullBehavior report them for
@@ -111,7 +111,7 @@ ExprPtr constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool trackCpuUsage,
     const core::QueryConfig& config,
-    const std::string& tag);
+    std::string_view tag);
 
 /// Returns true iff a FunctionCallToSpeicalForm object has been registered for
 /// the given functionName.

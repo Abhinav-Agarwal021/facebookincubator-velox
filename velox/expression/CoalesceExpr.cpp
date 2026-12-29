@@ -162,11 +162,14 @@ ExprPtr CoalesceCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool /* trackCpuUsage */,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   bool inputsSupportFlatNoNullsFastPath =
       Expr::allSupportFlatNoNullsFastPath(compiledChildren);
   return std::make_shared<CoalesceExpr>(
-      type, std::move(compiledChildren), inputsSupportFlatNoNullsFastPath, tag);
+      type,
+      std::move(compiledChildren),
+      inputsSupportFlatNoNullsFastPath,
+      std::string(tag));
 }
 
 SpecialFormSignatures CoalesceCallToSpecialForm::signatures() const {

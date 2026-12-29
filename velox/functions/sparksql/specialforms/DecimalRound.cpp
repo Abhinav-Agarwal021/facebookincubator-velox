@@ -250,7 +250,7 @@ class DecimalRoundCallToSpecialForm : public exec::FunctionCallToSpecialForm {
       std::vector<exec::ExprPtr>&& args,
       bool trackCpuUsage,
       const core::QueryConfig&,
-      const std::string& tag) override {
+      std::string_view tag) override {
     VELOX_USER_CHECK(
         args.size() == 2 || (allowUnary_ && args.size() == 1),
         "{} expects {} arguments.",
@@ -277,7 +277,7 @@ class DecimalRoundCallToSpecialForm : public exec::FunctionCallToSpecialForm {
           std::static_pointer_cast<exec::ConstantExpr>(args[1]);
       return std::make_shared<exec::ConstantExpr>(
           BaseVector::createNullConstant(type, 1, constant->value()->pool()),
-          tag);
+          std::string(tag));
     }
     auto function = DecimalRoundOps::createFunction<Policy>(
         args[0]->type(), scale.value(), type, name_);
@@ -288,7 +288,7 @@ class DecimalRoundCallToSpecialForm : public exec::FunctionCallToSpecialForm {
         metadata(),
         name_,
         trackCpuUsage,
-        tag);
+        std::string(tag));
   }
 
  private:

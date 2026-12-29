@@ -84,7 +84,7 @@ class CaseCallToSpecialForm : public FunctionCallToSpecialForm {
       std::vector<ExprPtr>&& compiledChildren,
       bool trackCpuUsage,
       const core::QueryConfig& config,
-      const std::string& tag) override;
+      std::string_view tag) override;
 
   VectorFunctionMetadata metadata() const override {
     return VectorFunctionMetadataBuilder().defaultNullBehavior(false).build();

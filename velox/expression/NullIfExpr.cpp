@@ -145,7 +145,7 @@ ExprPtr NullIfExpr::create(
     const TypePtr& commonType,
     bool trackCpuUsage,
     const core::QueryConfig& config,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_USER_CHECK_EQ(
       inputs.size(),
       2,
@@ -169,7 +169,7 @@ ExprPtr NullIfExpr::create(
   }
 
   return std::make_shared<NullIfExpr>(
-      std::move(inputs), std::move(castExpr), trackCpuUsage, tag);
+      std::move(inputs), std::move(castExpr), trackCpuUsage, std::string(tag));
 }
 
 } // namespace facebook::velox::exec

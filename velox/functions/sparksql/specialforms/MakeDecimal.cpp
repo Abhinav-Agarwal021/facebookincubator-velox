@@ -149,7 +149,7 @@ exec::ExprPtr MakeDecimalCallToSpecialForm::constructSpecialForm(
     std::vector<exec::ExprPtr>&& args,
     bool trackCpuUsage,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_USER_CHECK(
       type->isDecimal(),
       "The result type of make_decimal should be decimal type.");
@@ -188,6 +188,6 @@ exec::ExprPtr MakeDecimalCallToSpecialForm::constructSpecialForm(
       metadata(),
       kMakeDecimal,
       trackCpuUsage,
-      tag);
+      std::string(tag));
 }
 } // namespace facebook::velox::functions::sparksql

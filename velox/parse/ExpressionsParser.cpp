@@ -25,7 +25,6 @@ facebook::velox::duckdb::ParseOptions toDuckOptions(
   duckOptions.parseIntegerAsBigint = options.parseIntegerAsBigint;
   duckOptions.parseInListAsArray = options.parseInListAsArray;
   duckOptions.correctWindowFrameDefault = options.correctWindowFrameDefault;
-  duckOptions.tagWithQueryLocation = options.tagWithQueryLocation;
   duckOptions.functionPrefix = options.functionPrefix;
   return duckOptions;
 }

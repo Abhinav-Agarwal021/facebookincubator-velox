@@ -331,7 +331,6 @@ TEST_F(ReduceTest, rewrites) {
 // The expressions that replace 'reduce' take its tag. The inputs that are kept
 // keep their own tags.
 TEST_F(ReduceTest, rewriteTag) {
-  options_.tagWithQueryLocation = true;
   const auto rowType = ROW({{"c0", ARRAY(BIGINT())}, {"c1", BIGINT()}});
 
   const auto rewrite = [&](const std::string& sql) {

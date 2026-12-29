@@ -43,7 +43,7 @@ core::TypedExprPtr tryConstantFold(
     }
   } catch (VeloxUserError& e) {
     if (makeFailExpr != nullptr) {
-      const auto result = makeFailExpr(e.message(), expr->type());
+      const auto result = makeFailExpr(e.message(), expr->type(), expr->tag());
       VELOX_USER_CHECK(
           *result->type() == *expr->type(),
           "makeFailExpr returned expression: {} of type: {}, which does not match type: {} of failing expression: {}",

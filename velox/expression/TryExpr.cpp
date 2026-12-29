@@ -181,13 +181,14 @@ ExprPtr TryCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool /* trackCpuUsage */,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_CHECK_EQ(
       compiledChildren.size(),
       1,
       "TRY expressions expect exactly 1 argument, received: {}",
       compiledChildren.size());
-  return std::make_shared<TryExpr>(type, std::move(compiledChildren[0]), tag);
+  return std::make_shared<TryExpr>(
+      type, std::move(compiledChildren[0]), std::string(tag));
 }
 
 SpecialFormSignatures TryCallToSpecialForm::signatures() const {

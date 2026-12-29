@@ -19,13 +19,16 @@
 namespace facebook::velox::expression {
 
 /// A callback invoked if execution failure is encountered during constant
-/// folding. The callback receives an error message and the result type of the
-/// expression that fails. The callback is expected to produce a replacement
-/// expression with the same result type. For example, Presto returns
-/// `cast(fail(errorMessage) as resultType)`.
+/// folding. The callback receives an error message, the result type and the
+/// tag of the expression that fails. The callback is expected to produce a
+/// replacement expression with the same result type. Tag each node of the
+/// replacement with 'tag' so that the error it raises reports the tag. For
+/// example, Presto returns `cast(fail(errorMessage) as resultType)`. See
+/// core::ITypedExpr::tag().
 using MakeFailExpr = std::function<core::TypedExprPtr(
     const std::string& errorMessage,
-    const TypePtr& resultType)>;
+    const TypePtr& resultType,
+    std::string_view tag)>;
 
 /// Optimizes expression through a combination of constant folding and rewrites;
 /// all possible subtrees of the expression are constant folded first in a

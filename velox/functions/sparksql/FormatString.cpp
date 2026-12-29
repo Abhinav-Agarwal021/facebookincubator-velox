@@ -618,7 +618,7 @@ exec::ExprPtr FormatStringCallToSpecialForm::constructSpecialForm(
     std::vector<exec::ExprPtr>&& arguments,
     bool trackCpuUsage,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   const auto numArguments{arguments.size()};
   VELOX_USER_CHECK_GE(
       numArguments, 1, "format_string requires at least one argument");
@@ -628,7 +628,7 @@ exec::ExprPtr FormatStringCallToSpecialForm::constructSpecialForm(
       arguments[0]->type());
 
   return std::make_shared<FormatStringExpr>(
-      type, std::move(arguments), trackCpuUsage, tag);
+      type, std::move(arguments), trackCpuUsage, std::string(tag));
 }
 
 exec::SpecialFormSignatures FormatStringCallToSpecialForm::signatures() const {

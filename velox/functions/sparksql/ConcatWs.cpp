@@ -355,7 +355,7 @@ exec::ExprPtr ConcatWsCallToSpecialForm::constructSpecialForm(
     std::vector<exec::ExprPtr>&& args,
     bool trackCpuUsage,
     const core::QueryConfig& config,
-    const std::string& tag) {
+    std::string_view tag) {
   auto numArgs = args.size();
   VELOX_USER_CHECK_GE(
       numArgs,
@@ -390,7 +390,7 @@ exec::ExprPtr ConcatWsCallToSpecialForm::constructSpecialForm(
       metadata(),
       kConcatWs,
       trackCpuUsage,
-      tag);
+      std::string(tag));
 }
 
 exec::SpecialFormSignatures ConcatWsCallToSpecialForm::signatures() const {

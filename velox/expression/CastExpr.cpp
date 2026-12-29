@@ -1628,7 +1628,7 @@ ExprPtr CastCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool trackCpuUsage,
     const core::QueryConfig& config,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_CHECK_EQ(
       compiledChildren.size(),
       1,
@@ -1648,7 +1648,7 @@ ExprPtr CastCallToSpecialForm::constructSpecialForm(
       trackCpuUsage,
       false,
       std::make_shared<PrestoCastHooks>(config),
-      tag);
+      std::string(tag));
 }
 
 TypePtr TryCastCallToSpecialForm::resolveType(
@@ -1661,7 +1661,7 @@ ExprPtr TryCastCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool trackCpuUsage,
     const core::QueryConfig& config,
-    const std::string& tag) {
+    std::string_view tag) {
   VELOX_CHECK_EQ(
       compiledChildren.size(),
       1,
@@ -1673,6 +1673,6 @@ ExprPtr TryCastCallToSpecialForm::constructSpecialForm(
       trackCpuUsage,
       true,
       std::make_shared<PrestoCastHooks>(config),
-      tag);
+      std::string(tag));
 }
 } // namespace facebook::velox::exec

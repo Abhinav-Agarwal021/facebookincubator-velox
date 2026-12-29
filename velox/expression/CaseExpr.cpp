@@ -241,11 +241,14 @@ ExprPtr CaseCallToSpecialForm::constructSpecialForm(
     std::vector<ExprPtr>&& compiledChildren,
     bool /* trackCpuUsage */,
     const core::QueryConfig& /*config*/,
-    const std::string& tag) {
+    std::string_view tag) {
   const bool inputsSupportFlatNoNullsFastPath =
       Expr::allSupportFlatNoNullsFastPath(compiledChildren);
   return std::make_shared<CaseExpr>(
-      type, std::move(compiledChildren), inputsSupportFlatNoNullsFastPath, tag);
+      type,
+      std::move(compiledChildren),
+      inputsSupportFlatNoNullsFastPath,
+      std::string(tag));
 }
 
 SpecialFormSignatures CaseCallToSpecialForm::signatures() const {
