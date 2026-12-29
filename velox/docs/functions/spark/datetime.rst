@@ -14,8 +14,7 @@ These functions support TIMESTAMP and DATE input types.
     February has 28 days in common year but 29 days in leap year.
     For example, add_months('2015-01-30', 1) returns '2015-02-28', because 28th is the last day
     in February of 2015.
-    ``numMonths`` can be zero or negative. Throws an error with the error code
-    ``SPARK:ARITHMETIC_OVERFLOW`` when inputs lead to int overflow,
+    ``numMonths`` can be zero or negative. Throws an error when inputs lead to int overflow,
     e.g., add_months('2023-07-10', -2147483648). ::
 
         SELECT add_months('2015-01-01', 10); -- '2015-11-01'
@@ -23,6 +22,9 @@ These functions support TIMESTAMP and DATE input types.
         SELECT add_months('2015-01-30', 0); -- '2015-01-30'
         SELECT add_months('2015-01-30', -2); -- '2014-11-30'
         SELECT add_months('2015-03-31', -1); -- '2015-02-28'
+
+    :Error codes:
+        * ``SPARK:ARITHMETIC_OVERFLOW``: the result does not fit in an INTEGER number of days since the epoch.
 
 .. spark:function:: convert_timezone([sourceTz, ]targetTz, sourceTs) -> timestamp_utc
 
