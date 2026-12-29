@@ -582,6 +582,16 @@ TEST(DuckParserTest, alias) {
       "cast(\"a\" as DOUBLE) AS a_double",
       parseExpr("cast(a AS DOUBLE) AS a_double")->toString());
   EXPECT_EQ("\"a\" AS b", parseExpr("a AS b")->toString());
+
+  // A node that becomes several calls sets its alias once.
+  for (const auto* sql :
+       {"a NOT LIKE 'x' AS s", "a NOT IN (1, 2) AS s", "a IS NOT NULL AS s"}) {
+    SCOPED_TRACE(sql);
+    const auto text = parseExpr(sql)->toString();
+    const auto pos = text.find(" AS s");
+    ASSERT_NE(pos, std::string::npos);
+    EXPECT_EQ(text.find(" AS s", pos + 1), std::string::npos) << text;
+  }
 }
 
 // The tag is the offset of the node in the expression text, not in the SQL
