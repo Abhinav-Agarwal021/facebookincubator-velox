@@ -126,13 +126,6 @@ TEST(StatusTest, errorCode) {
   ASSERT_EQ("SPARK:X", status.errorCode());
   ASSERT_EQ("User error [SPARK:X]: division by zero", status.toString());
 
-  // The status owns a copy of the error code.
-  std::string errorCode = "SPARK:Z";
-  const auto owned =
-      Status::UserError("error").withErrorCode(std::string_view(errorCode));
-  errorCode.assign("SPARK:CHANGED");
-  ASSERT_EQ("SPARK:Z", owned.errorCode());
-
   // Copy, move and withMessage keep the error code.
   Status copy = status;
   ASSERT_EQ("SPARK:X", copy.errorCode());

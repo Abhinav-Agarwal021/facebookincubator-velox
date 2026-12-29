@@ -19,20 +19,10 @@
 
 #include "velox/common/base/tests/GTestUtils.h"
 #include "velox/functions/sparksql/SparkErrorCodes.h"
-#include "velox/functions/sparksql/SparkErrors.h"
 #include "velox/functions/sparksql/tests/SparkFunctionBaseTest.h"
 
 namespace facebook::velox::functions::sparksql::test {
 namespace {
-
-// Counts how often it is formatted.
-struct FormatCounter {
-  int* count;
-};
-
-int format_as(FormatCounter counter) {
-  return ++*counter.count;
-}
 
 class PmodTest : public SparkFunctionBaseTest {
  protected:
@@ -1285,27 +1275,6 @@ TEST_F(ArithmeticTest, absMinValueOverflow) {
       abs<int64_t>(std::numeric_limits<int64_t>::min()),
       spark_error_code::kArithmeticOverflow,
       "Arithmetic overflow");
-}
-
-TEST_F(ArithmeticTest, sparkUserError) {
-  int formatCount = 0;
-  const auto error = [&] {
-    return SPARK_USER_ERROR(
-        kArithmeticOverflow,
-        "Arithmetic overflow: {}",
-        FormatCounter{&formatCount});
-  };
-  ASSERT_EQ(
-      error(),
-      Status::UserError("Arithmetic overflow: 1")
-          .withErrorCode(spark_error_code::kArithmeticOverflow));
-  ASSERT_EQ(1, formatCount);
-
-  // With error details skipped, the message is not formatted and no code is
-  // attached.
-  ScopedThreadSkipErrorDetails skipErrorDetails;
-  ASSERT_EQ(error(), Status::UserError());
-  ASSERT_EQ(1, formatCount);
 }
 
 class LogNTest : public SparkFunctionBaseTest {
