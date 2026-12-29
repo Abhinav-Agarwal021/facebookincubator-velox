@@ -116,10 +116,15 @@ TEST_F(ArrayGetTest, getArrayItem) {
   // Without error details, e.g. under TRY, no message or code is attached.
   {
     ScopedThreadSkipErrorDetails skipErrorDetails;
-    VELOX_ASSERT_USER_THROW_CODE(
-        getArrayItem(-1), error_code::kInvalidArgument, "");
-    VELOX_ASSERT_USER_THROW_CODE(
-        getArrayItem(3), error_code::kInvalidArgument, "");
+    for (const auto index : {-1, 3}) {
+      try {
+        getArrayItem(index);
+        FAIL() << "Expected an exception for index " << index;
+      } catch (const VeloxUserError& e) {
+        EXPECT_EQ(e.errorCode(), error_code::kInvalidArgument);
+        EXPECT_EQ(e.message(), "");
+      }
+    }
   }
 
   // Non-constant index.
