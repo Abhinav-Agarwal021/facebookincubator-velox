@@ -101,7 +101,7 @@ TEST_F(ArrayGetTest, getArrayItem) {
   VELOX_ASSERT_USER_THROW_CODE(
       getArrayItem(-1),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index out of bounds, Index: -1 Array size: 3");
+      "Array subscript index cannot be negative, Index: -1");
   VELOX_ASSERT_USER_THROW_CODE(
       getArrayItem(3),
       spark_error_code::kInvalidArrayIndex,
@@ -113,7 +113,16 @@ TEST_F(ArrayGetTest, getArrayItem) {
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, -1)), std::nullopt);
   EXPECT_EQ((arrayGet<int32_t, int64_t>(arrayVector, 3)), std::nullopt);
 
-  // Non-constant index. The error reports the array size of the failing row.
+  // Without error details, e.g. under TRY, no message or code is attached.
+  {
+    ScopedThreadSkipErrorDetails skipErrorDetails;
+    VELOX_ASSERT_USER_THROW_CODE(
+        getArrayItem(-1), error_code::kInvalidArgument, "");
+    VELOX_ASSERT_USER_THROW_CODE(
+        getArrayItem(3), error_code::kInvalidArgument, "");
+  }
+
+  // Non-constant index.
   auto input = makeRowVector({
       makeArrayVector<int32_t>({{1, 2, 3}, {1, 2}, {1}}),
       makeFlatVector<int32_t>({0, 1, -2}),
@@ -121,11 +130,12 @@ TEST_F(ArrayGetTest, getArrayItem) {
   VELOX_ASSERT_USER_THROW_CODE(
       evaluate("get_array_item(c0, c1)", input),
       spark_error_code::kInvalidArrayIndex,
-      "Array subscript index out of bounds, Index: -2 Array size: 1");
+      "Array subscript index cannot be negative, Index: -2");
   assertEqualVectors(
       makeNullableFlatVector<int32_t>({1, 2, std::nullopt}),
       evaluate("try(get_array_item(c0, c1))", input));
 
+  // The error reports the array size of the failing row.
   input = makeRowVector({
       makeArrayVector<int32_t>({{1, 2, 3}, {1, 2}}),
       makeFlatVector<int32_t>({0, 5}),

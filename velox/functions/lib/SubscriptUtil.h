@@ -218,6 +218,10 @@ class MapSubscript {
 /// - allowOutOfBound: if allowed, returns NULL for out of bound accesses; if
 ///   false, throws an exception.
 /// - indexStartsAtOne: whether indices start at zero or one.
+///
+/// The optional 'errorCode' constructor argument, e.g.
+/// "SPARK:INVALID_ARRAY_INDEX", is attached to the errors for a negative or
+/// out-of-bounds array index. Empty means no code.
 template <
     bool allowNegativeIndices,
     bool nullOnIndicesBelowStart,
@@ -225,8 +229,9 @@ template <
     bool indexStartsAtOne>
 class SubscriptImpl : public exec::Subscript {
  public:
-  explicit SubscriptImpl(bool allowCaching)
-      : mapSubscript_(detail::MapSubscript(allowCaching)) {}
+  explicit SubscriptImpl(bool allowCaching, std::string errorCode = {})
+      : mapSubscript_(detail::MapSubscript(allowCaching)),
+        errorCode_(std::move(errorCode)) {}
 
   void apply(
       const SelectivityVector& rows,
@@ -457,7 +462,11 @@ class SubscriptImpl : public exec::Subscript {
           index += arraySize;
         }
       } else {
-        context.setStatus(row, negativeIndexError(originalIndex, arraySize));
+        context.setStatus(
+            row,
+            invalidIndexError(
+                "Array subscript index cannot be negative, Index: {}",
+                originalIndex));
         return -1;
       }
     }
@@ -468,7 +477,12 @@ class SubscriptImpl : public exec::Subscript {
       if constexpr (allowOutOfBound) {
         return -1;
       } else {
-        context.setStatus(row, indexOutOfBoundsError(originalIndex, arraySize));
+        context.setStatus(
+            row,
+            invalidIndexError(
+                "Array subscript index out of bounds, Index: {} Array size: {}",
+                originalIndex,
+                arraySize));
         return -1;
       }
     }
@@ -478,31 +492,21 @@ class SubscriptImpl : public exec::Subscript {
     return rawOffsets[indices[row]] + static_cast<vector_size_t>(index);
   }
 
- protected:
-  // Returns the error for a negative 'index' of an array of 'arraySize'
-  // elements when negative indices are not allowed. 'index' is the index
-  // passed to the function. Subclasses override the error methods to report
-  // dialect-specific errors, e.g. with an error code. They are called only for
-  // invalid indices.
-  virtual Status negativeIndexError(int64_t index, vector_size_t /*arraySize*/)
-      const {
-    return Status::UserError(
-        "Array subscript index cannot be negative, Index: {}", index);
-  }
-
-  // Returns the error for an 'index' out of the bounds of an array of
-  // 'arraySize' elements when out of bound accesses are not allowed. 'index'
-  // is the index passed to the function.
-  virtual Status indexOutOfBoundsError(int64_t index, vector_size_t arraySize)
-      const {
-    return Status::UserError(
-        "Array subscript index out of bounds, Index: {} Array size: {}",
-        index,
-        arraySize);
-  }
-
  private:
+  // Returns a user error with the message built from 'args' and 'errorCode_'
+  // attached. When error details are skipped, e.g. under TRY, neither the
+  // message nor the code is attached.
+  template <typename... Args>
+  Status invalidIndexError(Args&&... args) const {
+    if (threadSkipErrorDetails()) {
+      return Status::UserError();
+    }
+    return Status::UserError(std::forward<Args>(args)...)
+        .withErrorCode(errorCode_);
+  }
+
   detail::MapSubscript mapSubscript_;
+  const std::string errorCode_;
 };
 
 } // namespace facebook::velox::functions
