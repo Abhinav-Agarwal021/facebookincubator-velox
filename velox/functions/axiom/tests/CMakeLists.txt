@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-add_executable(velox_functions_axiom_test FunctionsTest.cpp MinMaxShortStringTest.cpp)
+add_executable(velox_functions_axiom_test FunctionsTest.cpp Main.cpp MinMaxShortStringTest.cpp)
 
 add_test(
   NAME velox_functions_axiom_test
@@ -26,5 +26,4 @@ target_link_libraries(
   velox_functions_test_lib
   velox_functions_aggregates_test_lib
   GTest::gtest
-  GTest::gtest_main
 )
