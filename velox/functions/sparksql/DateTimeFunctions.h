@@ -79,15 +79,12 @@ inline Status checkTimestampOverflow(
   if (!__builtin_mul_overflow(value, microsPerUnit, &micros)) [[likely]] {
     return Status::OK();
   }
-  if (threadSkipErrorDetails()) {
-    return Status::UserError();
-  }
-  return Status::UserError(
-             "Datetime operation overflow: create a TIMESTAMP from {}L {} "
-             "since the epoch",
-             value,
-             unit)
-      .withErrorCode(std::string(spark_error_code::kDatetimeOverflow));
+  return SPARK_USER_ERROR(
+      kDatetimeOverflow,
+      "Datetime operation overflow: create a TIMESTAMP from {}L {} "
+      "since the epoch",
+      value,
+      unit);
 }
 } // namespace detail
 
