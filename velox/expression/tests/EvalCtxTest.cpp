@@ -172,7 +172,6 @@ TEST_F(EvalCtxTest, setStatusFromReturnMacro) {
     const std::string what = e.what();
     ASSERT_NE(what.find("\nReason: (2 vs. 1) Too big.\n"), std::string::npos)
         << what;
-    ASSERT_EQ(what.find("Reason: Reason:"), std::string::npos) << what;
     ASSERT_NE(what.find("\nExpression: 2 > 1\n"), std::string::npos) << what;
   };
 

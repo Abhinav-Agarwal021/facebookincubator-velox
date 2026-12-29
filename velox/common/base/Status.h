@@ -442,7 +442,13 @@ class [[nodiscard]] Status {
   template <typename... Args>
   static Status
   fromArgs(StatusCode code, fmt::string_view fmt, Args&&... args) {
-    return Status(code, fmt::vformat(fmt, fmt::make_format_args(args...)));
+    if constexpr (sizeof...(Args) == 0) {
+      // Like errorMessage(), keep a message without arguments as is, so
+      // braces in it do not need escaping.
+      return Status(code, std::string(fmt.data(), fmt.size()));
+    } else {
+      return Status(code, fmt::vformat(fmt, fmt::make_format_args(args...)));
+    }
   }
 
   static Status fromArgs(StatusCode code) {
@@ -561,17 +567,15 @@ void Status::moveFrom(Status& s) {
     VELOX_RETURN_IF(!__s.ok(), __s);                          \
   } while (false)
 
-#define _VELOX_RETURN_IMPL(expr, exprStr, error, ...)                       \
-  do {                                                                      \
-    if (expr) [[unlikely]] {                                                \
-      if (::facebook::velox::threadSkipErrorDetails()) {                    \
-        return error();                                                     \
-      }                                                                     \
-      return error(                                                         \
-                 "{}",                                                      \
-                 std::string(::facebook::velox::errorMessage(__VA_ARGS__))) \
-          .withFailingExpression(exprStr);                                  \
-    }                                                                       \
+#define _VELOX_RETURN_IMPL(expr, exprStr, error, ...)                         \
+  do {                                                                        \
+    if (expr) [[unlikely]] {                                                  \
+      if (::facebook::velox::threadSkipErrorDetails()) {                      \
+        return error();                                                       \
+      }                                                                       \
+      return error(std::string(::facebook::velox::errorMessage(__VA_ARGS__))) \
+          .withFailingExpression(exprStr);                                    \
+    }                                                                         \
   } while (0)
 
 /// If the caller passes a custom message (4 *or more* arguments), we

@@ -57,9 +57,8 @@ struct SparkUserError {
     return Status::UserError();
   }
 
-  template <typename... Args>
-  Status operator()(fmt::string_view fmt, Args&&... args) const {
-    return Status::UserError(fmt, std::forward<Args>(args)...)
+  Status operator()(std::string message) const {
+    return Status::UserError(std::move(message))
         .withErrorCode(std::string(errorCode));
   }
 };

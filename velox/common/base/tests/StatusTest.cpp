@@ -299,9 +299,24 @@ Status returnMacroBracesInArgument(const std::string& input) {
   return Status::OK();
 }
 
+TEST(StatusTest, bracesInMessageWithoutArguments) {
+  // A message without arguments is kept as is, like in the exception macros.
+  ASSERT_EQ("Unmatched {", Status::UserError("Unmatched {").message());
+  ASSERT_EQ("{0} }{", Status::Invalid(std::string("{0} }{")).message());
+  ASSERT_EQ("{{}}", Status::IOError("{{}}").message());
+  ASSERT_EQ(
+      "Unmatched }",
+      Status::UserError("error")
+          .withErrorCode("X")
+          .withMessage("Unmatched }")
+          .message());
+
+  // A message with arguments is still a format string.
+  ASSERT_EQ("{5}", Status::UserError("{{{}}}", 5).message());
+}
+
 TEST(StatusTest, statusMacrosBraces) {
-  // The message is formatted only once, so braces in it or in its arguments
-  // are kept as is.
+  // Braces in the message or in its arguments are kept as is.
   auto status = returnMacroBracesInMessage();
   ASSERT_EQ(StatusCode::kUserError, status.code());
   ASSERT_EQ("Unmatched {", status.message());
