@@ -83,6 +83,8 @@ inline constexpr std::string_view kInvalidFractionOfSecond =
     "SPARK:INVALID_FRACTION_OF_SECOND";
 inline constexpr std::string_view kInvalidIndexOfZero =
     "SPARK:INVALID_INDEX_OF_ZERO";
+inline constexpr std::string_view kInvalidParameterValueBitPositionRange =
+    "SPARK:INVALID_PARAMETER_VALUE.BIT_POSITION_RANGE";
 /// LENGTH and START are sub-conditions of INVALID_PARAMETER_VALUE. Spark raises
 /// them when slice has a negative length or a start of 0.
 inline constexpr std::string_view kInvalidParameterValueLength =
@@ -96,6 +98,12 @@ inline constexpr std::string_view kInvalidTimezone = "SPARK:INVALID_TIMEZONE";
 inline constexpr std::string_view kLegacyErrorTemp3243 =
     "SPARK:_LEGACY_ERROR_TEMP_3243";
 inline constexpr std::string_view kNullMapKey = "SPARK:NULL_MAP_KEY";
+/// WITHOUT_SUGGESTION is a sub-condition of NUMERIC_VALUE_OUT_OF_RANGE. Spark
+/// raises it from Decimal.set when round, ceil or floor with a negative scale
+/// produce a value that does not fit the result precision. No ANSI config is
+/// suggested because the error does not depend on ANSI mode.
+inline constexpr std::string_view kNumericValueOutOfRangeWithoutSuggestion =
+    "SPARK:NUMERIC_VALUE_OUT_OF_RANGE.WITHOUT_SUGGESTION";
 inline constexpr std::string_view kRemainderByZero = "SPARK:REMAINDER_BY_ZERO";
 
 } // namespace facebook::velox::functions::sparksql::spark_error_code

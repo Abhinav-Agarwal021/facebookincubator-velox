@@ -80,14 +80,16 @@ class CastExpr : public SpecialForm {
       ExprPtr&& expr,
       bool trackCpuUsage,
       bool isTryCast,
-      std::shared_ptr<CastHooks> hooks)
+      std::shared_ptr<CastHooks> hooks,
+      std::string tag)
       : SpecialForm(
             SpecialFormKind::kCast,
             type,
             std::vector<ExprPtr>({expr}),
             isTryCast ? expression::kTryCast : expression::kCast,
             false /* supportsFlatNoNullsFastPath */,
-            trackCpuUsage),
+            trackCpuUsage,
+            std::move(tag)),
         isTryCast_(isTryCast),
         hooks_(std::move(hooks)) {}
 
@@ -482,7 +484,8 @@ class CastCallToSpecialForm : public FunctionCallToSpecialForm {
       const TypePtr& type,
       std::vector<ExprPtr>&& compiledChildren,
       bool trackCpuUsage,
-      const core::QueryConfig& config) override;
+      const core::QueryConfig& config,
+      std::string_view tag) override;
 
   VectorFunctionMetadata metadata() const override {
     return VectorFunctionMetadata{};
@@ -502,7 +505,8 @@ class TryCastCallToSpecialForm : public FunctionCallToSpecialForm {
       const TypePtr& type,
       std::vector<ExprPtr>&& compiledChildren,
       bool trackCpuUsage,
-      const core::QueryConfig& config) override;
+      const core::QueryConfig& config,
+      std::string_view tag) override;
 
   VectorFunctionMetadata metadata() const override {
     return VectorFunctionMetadata{};
