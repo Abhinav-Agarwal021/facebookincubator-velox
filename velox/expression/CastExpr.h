@@ -401,7 +401,7 @@ class CastExpr : public SpecialForm {
       if (!details.empty()) {
         auto status = Status::UserError("{}", details);
         if (!errorCode.empty()) {
-          status = std::move(status).withErrorCode(std::string(errorCode));
+          status = std::move(status).withErrorCode(errorCode);
         }
         context.setStatus(row, status);
         return;

@@ -135,8 +135,8 @@ class SparkCastHooks : public exec::CastHooks {
   /// In ANSI mode, returns:
   /// - for floating point to TIMESTAMP, the code castDoubleToTimestamp()
   ///   attaches to 'error', which depends on the value;
-  /// - for VARCHAR to DECIMAL, SPARK:CAST_INVALID_INPUT if the string is not a
-  ///   number, and an empty code if the value does not fit;
+  /// - for VARCHAR to DECIMAL, an empty code if the value does not fit, and
+  ///   SPARK:CAST_INVALID_INPUT otherwise;
   /// - for other casts from VARCHAR, SPARK:CAST_INVALID_INPUT;
   /// - for other casts to integral types, which fail only on overflow,
   ///   SPARK:CAST_OVERFLOW.

@@ -149,31 +149,37 @@ void testCastFromString(
   }
 }
 
-// Checks that casting 'input' fails with a user error with 'expectedError' and
-// 'expectedErrorCode', or with no error code if 'expectedErrorCode' is empty.
 template <typename T>
 void testCastFromString(
     const std::string& input,
     int toPrecision,
     int toScale,
-    const std::string& expectedError,
-    std::string_view expectedErrorCode = "") {
+    const std::string& expectedError) {
   T decimalValue;
   auto status = DecimalUtil::castFromString<T>(
       StringView(input), toPrecision, toScale, decimalValue);
-  auto expected = Status::UserError(expectedError);
-  if (!expectedErrorCode.empty()) {
-    expected =
-        std::move(expected).withErrorCode(std::string(expectedErrorCode));
-  }
-  EXPECT_EQ(status, expected);
+  EXPECT_EQ(status, Status::UserError(expectedError));
 }
 
+// Checks that 'input' is a number that does not fit in the decimal type.
 template <typename T>
-Status castFromString(const std::string& input, int toPrecision, int toScale) {
+void testCastFromStringTooLarge(
+    const std::string& input,
+    int toPrecision,
+    int toScale) {
+  SCOPED_TRACE(input);
   T decimalValue;
-  return DecimalUtil::castFromString<T>(
-      StringView(input), toPrecision, toScale, decimalValue);
+  EXPECT_EQ(
+      DecimalUtil::castFromString<T>(
+          StringView(input), toPrecision, toScale, decimalValue),
+      Status::UserError("Value too large.")
+          .withErrorCode(error_code::kArithmeticError));
+
+  ScopedThreadSkipErrorDetails skipErrorDetails(true);
+  EXPECT_EQ(
+      DecimalUtil::castFromString<T>(
+          StringView(input), toPrecision, toScale, decimalValue),
+      Status::UserError());
 }
 
 std::string zeros(uint32_t numZeros) {
@@ -839,117 +845,45 @@ TEST(DecimalTest, castFromString) {
 }
 
 TEST(DecimalTest, castFromStringError) {
-  testCastFromString<int128_t>(
-      std::string(280, '9'), 38, 0, "Value too large.");
+  testCastFromStringTooLarge<int128_t>(std::string(280, '9'), 38, 0);
 
   // Overflows when parsing fractional digits.
   const std::string fractionOverflow = std::string(36, '9') + '.' + "23456";
-  testCastFromString<int128_t>(fractionOverflow, 38, 10, "Value too large.");
+  testCastFromStringTooLarge<int128_t>(fractionOverflow, 38, 10);
 
   // Scaling the whole digits fits in int128, but adding the fractional digits
   // overflows.
-  testCastFromString<int128_t>(
-      "1." + std::string(38, '9'), 38, 38, "Value too large.");
+  testCastFromStringTooLarge<int128_t>("1." + std::string(38, '9'), 38, 38);
 
   const std::string fractionRoundUp = "0." + std::string(38, '9') + "6";
-  testCastFromString<int128_t>(fractionRoundUp, 38, 38, "Value too large.");
+  testCastFromStringTooLarge<int128_t>(fractionRoundUp, 38, 38);
+
+  // Rounding up overflows int128.
+  testCastFromStringTooLarge<int128_t>(
+      std::to_string(std::numeric_limits<int128_t>::max()) + ".5", 38, 0);
 
   // A positive exponent keeps more than 38 fractional digits after nonzero
   // whole digits.
-  testCastFromString<int128_t>(
-      "1." + zeros(39) + "e40", 38, 38, "Value too large.");
-  testCastFromString<int128_t>(
-      "1." + zeros(40) + "1e1", 38, 38, "Value too large.");
-  testCastFromString<int128_t>(
-      "1." + zeros(40) + "1e5", 38, 37, "Value too large.");
+  testCastFromStringTooLarge<int128_t>("1." + zeros(39) + "e40", 38, 38);
+  testCastFromStringTooLarge<int128_t>("1." + zeros(40) + "1e1", 38, 38);
+  testCastFromStringTooLarge<int128_t>("1." + zeros(40) + "1e5", 38, 37);
 
   testCastFromString<int128_t>(
-      "0.0444a",
-      38,
-      0,
-      "Value is not a number. Chars are invalid.",
-      DecimalUtil::kNotANumberErrorCode);
+      "0.0444a", 38, 0, "Value is not a number. Chars are invalid.");
 
   testCastFromString<int128_t>(
-      "",
-      38,
-      0,
-      "Value is not a number. Input is empty.",
-      DecimalUtil::kNotANumberErrorCode);
-
-  // Only an input that is not a number has kNotANumberErrorCode.
-  EXPECT_EQ(
-      castFromString<int128_t>("0.0444a", 38, 0).errorCode(),
-      DecimalUtil::kNotANumberErrorCode);
-  EXPECT_EQ(
-      castFromString<int64_t>("1e2147483648", 10, 2).errorCode(),
-      DecimalUtil::kNotANumberErrorCode);
-  EXPECT_EQ(castFromString<int128_t>("1.23e67", 38, 0).errorCode(), "");
-  EXPECT_EQ(castFromString<int64_t>("1e1", 5, 5).errorCode(), "");
-  EXPECT_EQ(
-      castFromString<int64_t>(
-          "1\x01"
-          "2",
-          10,
-          0)
-          .errorCode(),
-      DecimalUtil::kNotANumberErrorCode);
-  // Not numbers for java.math.BigDecimal after String.trim() either.
-  for (const auto& input : std::vector<std::string>{
-           "café",
-           "１２a",
-           "１２é",
-           "１e+",
-           "\U0001D7CF",
-           "\x01",
-           "\x01"
-           "1a",
-           "1e\x01",
-       }) {
-    SCOPED_TRACE(input);
-    EXPECT_EQ(
-        castFromString<int64_t>(input, 10, 0).errorCode(),
-        DecimalUtil::kNotANumberErrorCode);
-  }
-
-  // java.math.BigDecimal accepts non-ASCII decimal digits, and String.trim()
-  // removes leading and trailing control characters, so these strings may be
-  // numbers there and have no error code.
-  for (const auto& input : std::vector<std::string>{
-           "１２３４",
-           "1２",
-           "١٢٣",
-           "１e２",
-           "\x01"
-           "1",
-           "1\x1b",
-       }) {
-    SCOPED_TRACE(input);
-    const auto status = castFromString<int64_t>(input, 10, 0);
-    EXPECT_TRUE(status.isUserError());
-    EXPECT_TRUE(status.message().starts_with("Value is not a number."));
-    EXPECT_EQ(status.errorCode(), "");
-  }
-
-  // No message or error code is built when error details are skipped.
-  {
-    ScopedThreadSkipErrorDetails skipErrorDetails(true);
-    const auto status = castFromString<int64_t>("1a", 10, 0);
-    EXPECT_TRUE(status.isUserError());
-    EXPECT_EQ(status.message(), "");
-    EXPECT_EQ(status.errorCode(), "");
-  }
+      "", 38, 0, "Value is not a number. Input is empty.");
 
   // Exponent > LongDecimalType::kMaxPrecision.
-  testCastFromString<int128_t>("1.23e67", 38, 0, "Value too large.");
+  testCastFromStringTooLarge<int128_t>("1.23e67", 38, 0);
 
   // Forcing the scale to be zero overflows.
-  testCastFromString<int128_t>("20908.23e35", 38, 0, "Value too large.");
-  testCastFromString<int64_t>("1e1", 5, 5, "Value too large.");
-  testCastFromString<int128_t>("1e1", 38, 37, "Value too large.");
-  testCastFromString<int64_t>("1e2147483646", 10, 2, "Value too large.");
-  testCastFromString<int64_t>("1e2147483647", 10, 2, "Value too large.");
-  testCastFromString<int128_t>("-1e2147483647", 38, 0, "Value too large.");
+  testCastFromStringTooLarge<int128_t>("20908.23e35", 38, 0);
+  testCastFromStringTooLarge<int64_t>("1e1", 5, 5);
+  testCastFromStringTooLarge<int128_t>("1e1", 38, 37);
+  testCastFromStringTooLarge<int64_t>("1e2147483646", 10, 2);
+  testCastFromStringTooLarge<int64_t>("1e2147483647", 10, 2);
+  testCastFromStringTooLarge<int128_t>("-1e2147483647", 38, 0);
 
   // The exponent or the scale, i.e. the number of fractional digits minus the
   // exponent, does not fit in int32.
@@ -967,40 +901,28 @@ TEST(DecimalTest, castFromStringError) {
        }) {
     SCOPED_TRACE(input);
     testCastFromString<int64_t>(
-        input,
-        10,
-        2,
-        "Value is not a number. The exponent is out of range.",
-        DecimalUtil::kNotANumberErrorCode);
+        input, 10, 2, "Value is not a number. The exponent is out of range.");
   }
 
   // Rescale overflows.
-  testCastFromString<int128_t>(
-      "111111111111111111.23", 38, 38, "Value too large.");
+  testCastFromStringTooLarge<int128_t>("111111111111111111.23", 38, 38);
   // An input with more than 255 digits.
-  testCastFromString<int64_t>(
-      "99999." + std::string(252, '9'), 5, 5, "Value too large.");
+  testCastFromStringTooLarge<int64_t>("99999." + std::string(252, '9'), 5, 5);
 
   testCastFromString<int128_t>(
       "23e-5d",
       38,
       0,
-      "Value is not a number. Non-digit character is not allowed in the exponent part.",
-      DecimalUtil::kNotANumberErrorCode);
+      "Value is not a number. Non-digit character is not allowed in the exponent part.");
 
   // Whitespaces.
   testCastFromString<int128_t>(
-      "1. 23",
-      38,
-      0,
-      "Value is not a number. Chars are invalid.",
-      DecimalUtil::kNotANumberErrorCode);
+      "1. 23", 38, 0, "Value is not a number. Chars are invalid.");
   testCastFromString<int128_t>(
       "-3E+ 2",
       12,
       2,
-      "Value is not a number. Non-digit character is not allowed in the exponent part.",
-      DecimalUtil::kNotANumberErrorCode);
+      "Value is not a number. Non-digit character is not allowed in the exponent part.");
   testCastFromString<int128_t>(
       "1.23 ", 38, 0, "Value is not a number. Chars are invalid.");
   testCastFromString<int64_t>(
@@ -1017,34 +939,23 @@ TEST(DecimalTest, castFromStringError) {
       "-3E+2.1",
       12,
       2,
-      "Value is not a number. Non-digit character is not allowed in the exponent part.",
-      DecimalUtil::kNotANumberErrorCode);
+      "Value is not a number. Non-digit character is not allowed in the exponent part.");
 
   testCastFromString<int64_t>(
       "-3E+",
       12,
       2,
-      "Value is not a number. The exponent part only contains sign.",
-      DecimalUtil::kNotANumberErrorCode);
+      "Value is not a number. The exponent part only contains sign.");
 
   testCastFromString<int64_t>(
       "-3E-",
       12,
       2,
-      "Value is not a number. The exponent part only contains sign.",
-      DecimalUtil::kNotANumberErrorCode);
+      "Value is not a number. The exponent part only contains sign.");
   testCastFromString<int64_t>(
-      "9e",
-      12,
-      2,
-      "Value is not a number. The exponent part is empty.",
-      DecimalUtil::kNotANumberErrorCode);
+      "9e", 12, 2, "Value is not a number. The exponent part is empty.");
   testCastFromString<int64_t>(
-      "09{xi+yD",
-      12,
-      2,
-      "Value is not a number. Chars are invalid.",
-      DecimalUtil::kNotANumberErrorCode);
+      "09{xi+yD", 12, 2, "Value is not a number. Chars are invalid.");
 }
 
 TEST(DecimalTest, castFromStringNegativeExponent) {

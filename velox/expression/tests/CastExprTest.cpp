@@ -1465,17 +1465,9 @@ TEST_F(CastExprTest, errorCode) {
       "integer",
       "Cannot cast BIGINT '2147483648' to INTEGER.");
   testErrorCode(
-      makeFlatVector<int64_t>({1'000}, DECIMAL(4, 0)),
-      "tinyint",
-      "Cannot cast DECIMAL(4, 0) '1000' to TINYINT. Out of bounds.");
-  testErrorCode(
-      makeFlatVector<std::string>({"1a"}),
-      "decimal(10, 2)",
-      "Cannot cast VARCHAR '1a' to DECIMAL(10, 2). Value is not a number.");
-  testErrorCode(
-      makeFlatVector<std::string>({"2015-13-01"}),
-      "date",
-      "Cannot cast VARCHAR '2015-13-01' to DATE.");
+      makeFlatVector<std::string>({"1000"}),
+      "decimal(3, 0)",
+      "Cannot cast VARCHAR '1000' to DECIMAL(3, 0). Value too large.");
 }
 
 // Attaches kErrorCode to every cast error, so tests can check that a cast
@@ -1525,13 +1517,15 @@ class ErrorCodeCastCallToSpecialForm : public exec::CastCallToSpecialForm {
       const TypePtr& type,
       std::vector<exec::ExprPtr>&& compiledChildren,
       bool trackCpuUsage,
-      const core::QueryConfig& config) override {
+      const core::QueryConfig& config,
+      std::string_view tag) override {
     return std::make_shared<exec::CastExpr>(
         type,
         std::move(compiledChildren[0]),
         trackCpuUsage,
         /*isTryCast=*/false,
-        std::make_shared<ErrorCodeCastHooks>(config));
+        std::make_shared<ErrorCodeCastHooks>(config),
+        std::string(tag));
   }
 };
 

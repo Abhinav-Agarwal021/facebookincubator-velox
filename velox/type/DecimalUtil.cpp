@@ -15,7 +15,6 @@
  */
 
 #include "velox/type/DecimalUtil.h"
-#include "velox/external/utf8proc/utf8procImpl.h"
 #include "velox/type/HugeInt.h"
 
 namespace facebook::velox {
@@ -245,16 +244,16 @@ parseDecimalComponents(const char* s, size_t size, DecimalComponents& out) {
 }
 
 // Parse huge int from decimal components. The fractional part is scaled up by
-// required power of 10, and added with the whole part. Returns error status
-// if overflows.
-Status parseHugeInt(const DecimalComponents& decimalComponents, int128_t& out) {
+// required power of 10, and added with the whole part. Returns false if
+// overflows.
+bool parseHugeInt(const DecimalComponents& decimalComponents, int128_t& out) {
   // Parse the whole digits.
   if (decimalComponents.wholeDigits.size() > 0) {
     const auto tryValue = folly::tryTo<int128_t>(std::string_view(
         decimalComponents.wholeDigits.data(),
         decimalComponents.wholeDigits.size()));
     if (tryValue.hasError()) {
-      return Status::UserError("Value too large.");
+      return false;
     }
     out = tryValue.value();
   }
@@ -269,87 +268,27 @@ Status parseHugeInt(const DecimalComponents& decimalComponents, int128_t& out) {
         (length > LongDecimalType::kMaxPrecision ||
          __builtin_mul_overflow(
              out, DecimalUtil::kPowersOfTen[length], &out))) {
-      return Status::UserError("Value too large.");
+      return false;
     }
     const auto tryValue = folly::tryTo<int128_t>(
         std::string_view(decimalComponents.fractionalDigits.data(), length));
     if (tryValue.hasError() ||
         __builtin_add_overflow(out, tryValue.value(), &out)) {
-      return Status::UserError("Value too large.");
-    }
-  }
-  return Status::OK();
-}
-
-// Returns the value of 'codePoint' if it is a Unicode decimal digit, as
-// java.lang.Character.digit(codePoint, 10) does, or -1 otherwise. Unicode
-// encodes decimal digits in contiguous runs of ten, from zero to nine.
-int32_t decimalDigitValue(utf8proc_int32_t codePoint) {
-  auto isDecimalDigit = [](utf8proc_int32_t c) {
-    return utf8proc_category(c) == UTF8PROC_CATEGORY_ND;
-  };
-  if (!isDecimalDigit(codePoint)) {
-    return -1;
-  }
-  auto first = codePoint;
-  while (isDecimalDigit(first - 1)) {
-    --first;
-  }
-  return (codePoint - first) % 10;
-}
-
-// Returns true if 's', which is not a number for parseDecimalComponents(), may
-// be one for java.math.BigDecimal after String.trim(), as Spark parses
-// decimals. String.trim() removes all leading and trailing characters up to
-// U+0020, including control characters, and BigDecimal accepts non-ASCII
-// decimal digits, e.g. full-width digits. BigDecimal reads one UTF-16 char at a
-// time, so decimal digits outside the Basic Multilingual Plane, e.g. U+1D7CF,
-// are not digits there. Replaces each non-ASCII decimal digit with its ASCII
-// digit and checks the syntax of the result.
-bool mayBeNumberForBigDecimal(std::string_view s) {
-  auto trimmedByJava = [](char c) {
-    return static_cast<unsigned char>(c) <= ' ';
-  };
-  while (!s.empty() && trimmedByJava(s.front())) {
-    s.remove_prefix(1);
-  }
-  while (!s.empty() && trimmedByJava(s.back())) {
-    s.remove_suffix(1);
-  }
-  std::string ascii;
-  ascii.reserve(s.size());
-  size_t pos = 0;
-  while (pos < s.size()) {
-    utf8proc_int32_t codePoint;
-    const auto size = utf8proc_iterate(
-        reinterpret_cast<const utf8proc_uint8_t*>(s.data() + pos),
-        s.size() - pos,
-        &codePoint);
-    if (size <= 0) {
       return false;
     }
-    pos += size;
-    if (codePoint < 0x80) {
-      ascii.push_back(static_cast<char>(codePoint));
-      continue;
-    }
-    if (codePoint > 0xFFFF) {
-      return false;
-    }
-    const auto digit = decimalDigitValue(codePoint);
-    if (digit < 0) {
-      return false;
-    }
-    ascii.push_back(static_cast<char>('0' + digit));
   }
-  if (ascii.empty()) {
-    return false;
-  }
-  DecimalComponents components;
-  return parseDecimalComponents(ascii.data(), ascii.size(), components).ok();
+  return true;
 }
-
 } // namespace
+
+// static
+Status DecimalUtil::valueTooLargeError() {
+  if (threadSkipErrorDetails()) {
+    return Status::UserError();
+  }
+  return Status::UserError("Value too large.")
+      .withErrorCode(error_code::kArithmeticError);
+}
 
 Status DecimalUtil::parseStringToDecimalComponents(
     const StringView& s,
@@ -361,15 +300,7 @@ Status DecimalUtil::parseStringToDecimalComponents(
   if (auto status =
           parseDecimalComponents(s.data(), s.size(), decimalComponents);
       !status.ok()) {
-    if (threadSkipErrorDetails()) {
-      return Status::UserError();
-    }
-    auto error =
-        Status::UserError("Value is not a number. " + status.message());
-    if (mayBeNumberForBigDecimal(std::string_view(s.data(), s.size()))) {
-      return error;
-    }
-    return std::move(error).withErrorCode(std::string(kNotANumberErrorCode));
+    return Status::UserError("Value is not a number. " + status.message());
   }
 
   // Count number of significant digits (without leading zeros).
@@ -425,12 +356,14 @@ Status DecimalUtil::parseStringToDecimalComponents(
     }
   }
 
-  VELOX_RETURN_NOT_OK(parseHugeInt(decimalComponents, out));
+  if (!parseHugeInt(decimalComponents, out)) {
+    return valueTooLargeError();
+  }
 
   if (roundUp) {
     bool overflow = __builtin_add_overflow(out, 1, &out);
     if (UNLIKELY(overflow)) {
-      return Status::UserError("Value too large.");
+      return valueTooLargeError();
     }
   }
   out *= decimalComponents.sign;
@@ -443,12 +376,12 @@ Status DecimalUtil::parseStringToDecimalComponents(
       // Computed in int64 since toScale minus the scale can overflow int32.
       const int64_t scaleUp = static_cast<int64_t>(toScale) - parsedScale;
       if (scaleUp > LongDecimalType::kMaxPrecision) {
-        return Status::UserError("Value too large.");
+        return valueTooLargeError();
       }
 
       bool overflow = __builtin_mul_overflow(out, kPowersOfTen[scaleUp], &out);
       if (UNLIKELY(overflow)) {
-        return Status::UserError("Value too large.");
+        return valueTooLargeError();
       }
       parsedPrecision += scaleUp;
     }
