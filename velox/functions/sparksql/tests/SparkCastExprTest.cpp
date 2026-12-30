@@ -1860,6 +1860,20 @@ TEST_F(SparkCastExprTest, stringToDecimal) {
            -30'000},
           DECIMAL(12, 2)));
 
+  // Accepts the non-ASCII decimal digits that java.math.BigDecimal accepts,
+  // e.g. full-width and Arabic-Indic digits.
+  testAllModes(
+      makeFlatVector<std::string>(
+          {"\uFF11\uFF12\uFF13\uFF14",
+           "\u0661\u0662\u0669",
+           "1\uFF12",
+           " -\uFF11.\uFF15 ",
+           "\uFF11E\uFF12",
+           "\uFF11000000000.00"}),
+      makeFlatVector<int64_t>(
+          {123'400, 12'900, 1'200, -150, 10'000, 100'000'000'000},
+          DECIMAL(12, 2)));
+
   // Invalid strings and values that overflow the target precision and scale,
   // with the reason in the ANSI error.
   const std::vector<std::tuple<std::string, TypePtr, std::string>> invalid{
@@ -1897,6 +1911,21 @@ TEST_F(SparkCastExprTest, stringToDecimal) {
       {"-3E+ 2",
        DECIMAL(12, 2),
        "Value is not a number. Non-digit character is not allowed in the exponent part."},
+      // Non-ASCII digits keep the error of the input as given.
+      {"\uFF11\uFF0E\uFF15",
+       DECIMAL(12, 2),
+       "Value is not a number. Extracted digits are empty."},
+      {"\uFF11E",
+       DECIMAL(12, 2),
+       "Value is not a number. Extracted digits are empty."},
+      // BigDecimal accepts only digits in the Basic Multilingual Plane.
+      {"\U0001D7CF",
+       DECIMAL(12, 2),
+       "Value is not a number. Extracted digits are empty."},
+      // Invalid UTF-8.
+      {"\uFF11\xFF",
+       DECIMAL(12, 2),
+       "Value is not a number. Extracted digits are empty."},
   };
   for (const auto& [value, type, reason] : invalid) {
     SCOPED_TRACE(value);
