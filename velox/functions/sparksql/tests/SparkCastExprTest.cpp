@@ -1911,13 +1911,15 @@ TEST_F(SparkCastExprTest, stringToDecimal) {
       {"-3E+ 2",
        DECIMAL(12, 2),
        "Value is not a number. Non-digit character is not allowed in the exponent part."},
-      // Non-ASCII digits keep the error of the input as given.
-      {"\uFF11\uFF0E\uFF15",
-       DECIMAL(12, 2),
-       "Value is not a number. Extracted digits are empty."},
+      // Non-ASCII digits report the same reasons as ASCII digits.
+      {"\uFF11\uFF12\uFF13\uFF14", DECIMAL(3, 0), "Value too large."},
       {"\uFF11E",
        DECIMAL(12, 2),
-       "Value is not a number. Extracted digits are empty."},
+       "Value is not a number. The exponent part is empty."},
+      // The decimal point must be ASCII.
+      {"\uFF11\uFF0E\uFF15",
+       DECIMAL(12, 2),
+       "Value is not a number. Chars are invalid."},
       // BigDecimal accepts only digits in the Basic Multilingual Plane.
       {"\U0001D7CF",
        DECIMAL(12, 2),
@@ -1925,7 +1927,7 @@ TEST_F(SparkCastExprTest, stringToDecimal) {
       // Invalid UTF-8.
       {"\uFF11\xFF",
        DECIMAL(12, 2),
-       "Value is not a number. Extracted digits are empty."},
+       "Value is not a number. Chars are invalid."},
   };
   for (const auto& [value, type, reason] : invalid) {
     SCOPED_TRACE(value);

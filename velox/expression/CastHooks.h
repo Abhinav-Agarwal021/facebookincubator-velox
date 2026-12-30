@@ -116,8 +116,8 @@ class CastHooks {
   virtual StringView removeWhiteSpaces(const StringView& view) const = 0;
 
   /// Returns 'data' with each non-ASCII digit that the cast from string to
-  /// decimal accepts replaced by its ASCII digit, written to 'buffer'. Returns
-  /// std::nullopt if 'data' has no such digit. 'data' has been processed by
+  /// decimal accepts replaced by its ASCII digit, written to 'buffer', or
+  /// std::nullopt to parse 'data' as is. 'data' has been processed by
   /// removeWhiteSpaces. The default accepts ASCII digits only.
   virtual std::optional<StringView> toAsciiDecimalDigits(
       const StringView& /*data*/,

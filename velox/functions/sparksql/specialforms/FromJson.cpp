@@ -27,7 +27,6 @@
 #include <fmt/format.h>
 #include <folly/Conv.h>
 #include <folly/ScopeGuard.h>
-#include <folly/Unicode.h>
 
 #include "velox/expression/EvalCtx.h"
 #include "velox/expression/SpecialForm.h"

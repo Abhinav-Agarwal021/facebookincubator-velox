@@ -26,7 +26,8 @@
 namespace facebook::velox::functions::sparksql {
 namespace {
 
-// Returns the decimal value of a Unicode Nd code point, or -1 otherwise.
+// Returns the decimal value of a Unicode Nd code point in the Basic
+// Multilingual Plane, or -1 otherwise.
 int unicodeDecimalDigit(char32_t codePoint) {
   constexpr char32_t kDecimalDigitStarts[] = {
       0x0030, 0x0660, 0x06F0, 0x07C0, 0x0966, 0x09E6, 0x0A66, 0x0AE6,
