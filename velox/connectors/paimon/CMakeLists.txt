@@ -110,14 +110,16 @@ velox_add_library(velox_paimon_chars PaimonChars.cpp HEADERS PaimonChars.h)
 velox_link_libraries(velox_paimon_chars velox_vector velox_exception)
 velox_add_library(
   velox_paimon_compaction
-  compact/CompactManager.cpp
+  compact/AppendCompactManager.cpp
   compact/CompactRewriter.cpp
   compact/CompactStrategy.cpp
   compact/CompactTask.cpp
   compact/CompactionResult.cpp
   compact/IntervalPartition.cpp
   compact/Levels.cpp
+  compact/MergeCompactManager.cpp
   HEADERS
+  compact/AppendCompactManager.h
   compact/CompactManager.h
   compact/CompactRewriter.h
   compact/CompactStrategy.h
@@ -125,6 +127,7 @@ velox_add_library(
   compact/CompactionResult.h
   compact/IntervalPartition.h
   compact/Levels.h
+  compact/MergeCompactManager.h
 )
 
 velox_link_libraries(
@@ -339,6 +342,7 @@ velox_link_libraries(
   velox_file_connector
   velox_hive_connector
   velox_dwio_common
+  velox_expression
   velox_casts
   velox_time
   velox_functions_utf8_utils

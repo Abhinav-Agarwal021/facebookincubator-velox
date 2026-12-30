@@ -175,8 +175,16 @@ bool PaimonFieldMergeSplitReader::open(uint64_t batchSize) {
     childSpec->setConstantValue(nullptr);
   }
   scanSpec_->resetCachedValues(false);
-  merge_ = std::make_unique<TreeOfLosers<PaimonMergeStream>>(
-      openMergeStreams(*paimonTableHandle_, valueColumns_, batchSize));
+  auto streams =
+      openMergeStreams(*paimonTableHandle_, valueColumns_, batchSize);
+  if (streams.empty()) {
+    return false;
+  }
+  for (const auto& stream : streams) {
+    streams_.push_back(stream.get());
+  }
+  merge_ =
+      std::make_unique<TreeOfLosers<PaimonMergeStream>>(std::move(streams));
   return true;
 }
 
@@ -196,7 +204,6 @@ uint64_t PaimonFieldMergeSplitReader::next(uint64_t size, VectorPtr& output) {
   output.reset();
   auto* merged = ensureMergeVector(maxRows);
   numOutputRows_ = 0;
-  uint64_t numFileRows{0};
   for (;;) {
     auto* stream = merge_->next();
     if (stream == nullptr) {
@@ -219,10 +226,17 @@ uint64_t PaimonFieldMergeSplitReader::next(uint64_t size, VectorPtr& output) {
          .kind = stream->rowKind(),
          .fileIndex = stream->fileIndex()});
     stream->pop();
-    ++numFileRows;
   }
   flushCopies(*merged);
-  if (numFileRows == 0) {
+  // The streams also consume the rows that the filters of the reads or the
+  // deletion vectors drop, so a call may count rows but merge none.
+  uint64_t numConsumedRows{0};
+  for (const auto* stream : streams_) {
+    numConsumedRows += stream->numConsumedRows();
+  }
+  const auto numScannedRows = numConsumedRows - numConsumedRows_;
+  numConsumedRows_ = numConsumedRows;
+  if (numScannedRows == 0) {
     return 0;
   }
   merged->resize(numOutputRows_);
@@ -246,7 +260,7 @@ uint64_t PaimonFieldMergeSplitReader::next(uint64_t size, VectorPtr& output) {
   dwio::common::Mutation mutation;
   mutation.randomSkip = baseReaderOpts_.randomSkip().get();
   output = dwio::common::RowReader::projectColumns(rows, *scanSpec_, &mutation);
-  return numFileRows;
+  return numScannedRows;
 }
 
 RowVector* PaimonFieldMergeSplitReader::ensureMergeVector(
